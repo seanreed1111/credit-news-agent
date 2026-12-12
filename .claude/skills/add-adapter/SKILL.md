@@ -55,9 +55,9 @@ Put it where `docs/future-work/intent.md` §12 says that kind of adapter lives:
 
 Rules for the adapter class:
 
-- **Don't inherit from the Protocol.** Conformance is structural; pyright strict checks it at the wiring
+- **Don't inherit from the Protocol.** Conformance is structural; ty checks it at the wiring
   point and in the test.
-- **Inject everything that does I/O through the constructor:** chat models as `BaseChatModel`, clocks as
+- **Inject everything that does I/O through the constructor:** LLMs as `LlmClient`, clocks as
   `Clock`, paths and URLs as plain values from config. Never construct a chat model, a client or `datetime.now()`
   inside the adapter. That is what lets replay and tests substitute them.
 - **Import only from `credsim.ports`, `credsim.domain` and `credsim.observability`.** Never from another
@@ -68,13 +68,13 @@ Rules for the adapter class:
   file, key or entity). Don't log and re-raise.
 - **Spans:** open spans for external calls with the injected `Telemetry.span(...)`.
 - **Replay:** anything nondeterministic or external must be reproducible from the run archive. LLM calls
-  are covered if you take a `BaseChatModel`. Fetched external data (like RSS items) must be saved to
+  are covered if you take an `LlmClient`. Fetched external data (like RSS items) must be saved to
   `NewsStore` so a replay never refetches.
 - Simulated news adapters keep `is_simulated=True`, `source="SimWire"` and the `[SIMULATED]` prefix (§4.6).
 
 ## 3. The fake
 
-`tests/fakes.py` holds one in-memory fake per Protocol. For a new Protocol, add one:
+`src/credsim/tests/fakes.py` holds one in-memory fake per Protocol. For a new Protocol, add one:
 
 ```python
 @dataclass
@@ -90,19 +90,20 @@ LangChain's fake chat models instead of writing a fake model.
 
 ## 4. The tests
 
-Create `tests/adapters/test_<adapter_name>.py`:
+Create `src/credsim/adapters/<area>/tests/test_<adapter_name>.py` (plain pytest) and, for behaviour a reader
+should see, `.../tests/bdd/` with its `features/` and `steps/`. Imports are `from credsim...`, never relative:
 
-1. **Structural conformance**, so pyright fails if the adapter drifts from the Protocol:
+1. **Structural conformance**, so ty fails if the adapter drifts from the Protocol:
    ```python
    def test_conforms() -> None:
-       source: ThingSource = MyThingSource(...)  # pyright checks this assignment
+       source: ThingSource = MyThingSource(...)  # ty checks this assignment
        assert source.name
    ```
 2. **Behaviour against the Protocol's contract**, run against both the fake and the real adapter where
    that's cheap (parametrize over factories), so fake and real can't drift apart.
 3. **Error paths:** the right `CredsimError` code is raised, with context. If the error reaches a log
    line, check the keys with `structlog.testing.capture_logs`.
-4. **No network.** Use local fixture files under `tests/fixtures/` (a saved RSS XML, a tiny YAML seed).
+4. **No network.** Use local fixture files under `<area>/tests/fixtures/` (a saved RSS XML, a tiny YAML seed).
    Mark anything that truly needs the network `@pytest.mark.live` and keep it out of the default run.
 
 ## 5. Wiring
@@ -126,7 +127,7 @@ Create `tests/adapters/test_<adapter_name>.py`:
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run pyright
+uv run ty check
 uv run pytest
 rg -l '^\s*(from|import)\s+langgraph' src/credsim | rg -v '^src/credsim/agents/'          # must be empty
 rg -l 'credsim\.adapters|from \.+adapters' src/credsim | rg -v '^src/credsim/(app\.py|adapters/)'  # must be empty

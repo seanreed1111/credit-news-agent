@@ -1,0 +1,23 @@
+{
+  "id": "msg_01FixtureMixed00000000000",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-5-5",
+  "content": [
+    {"type": "text", "text": "Rating the one borrower named."},
+    {
+      "type": "tool_use",
+      "id": "toolu_01FixtureMixed000000000",
+      "name": "record_assessment",
+      "input": {
+        "impacts": [
+          {"obligor_id": "apple", "direction": "neutral", "reason": "Funded from cash."}
+        ]
+      }
+    },
+    {"type": "text", "text": " Done."}
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 530, "output_tokens": 71}
+}

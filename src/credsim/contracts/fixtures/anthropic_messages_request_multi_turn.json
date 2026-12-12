@@ -1,0 +1,10 @@
+{
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 512,
+  "system": "You are a credit analyst.",
+  "messages": [
+    {"role": "user", "content": "Hello"},
+    {"role": "assistant", "content": "Hi."},
+    {"role": "user", "content": "Rate this item."}
+  ]
+}

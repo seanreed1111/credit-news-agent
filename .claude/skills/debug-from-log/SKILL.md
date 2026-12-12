@@ -121,7 +121,7 @@ Typical locations by symptom:
 
 ## 6. Fix, test first
 
-1. Write a failing test that pins the bug, using fakes from `tests/fakes.py` and the recorded model output
+1. Write a failing test that pins the bug, using fakes from `credsim.tests.fakes` and the recorded model output
    as a LangChain fake chat model response. Deterministic nodes (`expand`, `apply_rules`, `aggregate`,
    `validate`) get a plain unit test; no graph needed.
 2. Fix the code. If the fix is a prompt change, bump its `prompt_version`.
@@ -130,7 +130,7 @@ Typical locations by symptom:
 4. Only if the developer agrees to live calls, check a prompt fix with a fork:
    `uv run credsim replay <run_id> --item <item_id> --from-node <node> --live`, then `credsim diff` the
    fork against the original.
-5. Run the full checks (`ruff`, `pyright`, `pytest`) and the eval from the shipped demo recording:
+5. Run the full checks (`ruff`, `ty`, `pytest`) and the eval from the shipped demo recording:
    `env -u ANTHROPIC_API_KEY uv run credsim eval --dataset analyst_golden_v1 --from-run demo-seed42`.
 
 ## Report
