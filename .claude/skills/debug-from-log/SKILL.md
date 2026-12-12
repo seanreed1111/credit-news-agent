@@ -131,7 +131,7 @@ Typical locations by symptom:
    `uv run credsim replay <run_id> --item <item_id> --from-node <node> --live`, then `credsim diff` the
    fork against the original.
 5. Run the full checks (`ruff`, `pyright`, `pytest`) and the eval from the shipped demo recording:
-   `env -u ANTHROPIC_API_KEY uv run credsim eval --dataset analyst_golden_v1 --from-run demo-v0-seed42`.
+   `env -u ANTHROPIC_API_KEY uv run credsim eval --dataset analyst_golden_v1 --from-run demo-seed42`.
 
 ## Report
 

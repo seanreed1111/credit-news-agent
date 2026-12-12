@@ -112,7 +112,7 @@ Datasets live in `evals/datasets/`; a new version is a new file, never an edit.
 ### 8. Recordings
 
 Adding a type changes the extractor's schema, so the extract calls in the demo recording
-(`runs/demo/demo-v0-seed42/`) no longer match: strict replay raises `REPLAY_INPUT_CHANGED` (tool schemas
+(`runs/demo/demo-seed42/`) no longer match: strict replay raises `REPLAY_INPUT_CHANGED` (tool schemas
 changed). Say so in your summary. Re-recording needs a live API key and
 costs money: leave it to the developer unless they asked you to do it.
 

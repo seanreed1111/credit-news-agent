@@ -1,11 +1,45 @@
-> **Note (2026-12-12):** this was the first v0 spec. It's kept here as the full design for later
-> versions; the v0 that gets built first is the much smaller [`docs/intent.md`](../intent.md).
+# Credit Desk Simulator: Full Design
 
-# Credit Desk Simulator: v0 Intent
+> **What "v0" means here (2026-12-12).** v0 is the small first version specified in
+> [`docs/intent.md`](../intent.md). This document is the full design that later versions grow into. It was
+> the first draft of v0 until Sean cut v0 down, so it no longer uses "v0" for itself.
+>
+> **Tags.** `[v0]` marks a section or item that v0 builds as written here. `[v0 subset]` marks one where v0
+> builds a smaller version; the table below says how much and where `docs/intent.md` covers it. Anything
+> untagged comes after v0.
+
+| Full design section | In v0 | What v0 has (`docs/intent.md`) |
+|---|---|---|
+| §1 Core insight | `[v0 subset]` | The buyback, debt-funded acquisition, asset sale and devaluation rows (§1) |
+| §2 Scope | replaced | v0's own scope (§2) |
+| §3.1, §3.2 Countries and counterparties | `[v0 subset]` | 6 countries, 6 companies, fewer fields plus a cost currency mix (§4) |
+| §3.4 Facilities and exposure | `[v0 subset]` | `drawn + CCF × undrawn` only; no seniority, LGD, PD or EL (§4) |
+| §3.6 Linkage graph | `[v0 subset]` | Country links only, as a plain function; no `EntityGraph` (§6) |
+| §4.1 News sources | `[v0 subset]` | `SimulatedNewsSource` and `LabeledNewsSource` only (§7) |
+| §4.2 Structure first, text second | `[v0 subset]` | Same idea, smaller `CreditEvent`, no status or `stated` list (§5.1) |
+| §4.3 Event taxonomy | `[v0 subset]` | 4 types in 3 families plus noise; no channels, status weights or severity (§5.2) |
+| §4.3.6 Rules | `[v0 subset]` | Rules make the ground truth only; the analyst doesn't run them (§3.1, §5.3) |
+| §4.4, §4.5 Randomisation, ground truth, rendering | `[v0 subset]` | Seeded, fixed scenario coverage, templates only (§5.4) |
+| §4.6 Simulated news about real companies | `[v0]` | As written (§5.4) |
+| §5 Protocols | `[v0 subset]` | `NewsSource`, `LabeledNewsSource`, `PortfolioRepository`, `CreditAnalyst`, `AssessmentStore` (§7) |
+| §6 Analyst's perspective | `[v0]` | As written (§6) |
+| §7, §7.1, §7.3 Graphs, state, output | `[v0 subset]` | Three nodes, LLM judges every candidate, no severity or channels (§3.2, §6) |
+| §8.1 CLI | `[v0 subset]` | `credsim run` only (§8) |
+| §9.4 Baseline | `[v0 subset]` | Keyword baseline; no masking or prior-conflict slice (§6) |
+| §10.1, §10.2 Logging setup and context | `[v0 subset]` | JSON lines with `run_id`, `item_id`, `analyst`; no trace ids (§8) |
+| §12.1 Configuration | `[v0 subset]` | Flat `Settings`, no `credsim.toml` (§8) |
+| §12.2 uv, hatchling, hatch | `[v0]` | As written (§9) |
+| §12.3, §12.4 Tests and CI | `[v0 subset]` | Plain pytest, a fake chat model, one added CI job (§11) |
+| §12.5 Layout | `[v0 subset]` | The same paths, fewer files (§10) |
+| §14 Worked example | `[v0 subset]` | The BRL fall with Vale and AB InBev, no sovereign (§5.4) |
+| Appendix A.1 Core lending | `[v0 subset]` | Six products, tagged below (§4.1) |
+| Appendix C | `[v0 subset]` | `share_buyback`, `acquisition`, `divestiture`, `fx_move`, tagged below (§5.2) |
+| Everything else | later | §3.3, §3.5, §4.7, §7.2, §7.4, §8.2, §9 (except the baseline), §10.3 to §10.5, §11, §13, §15, Appendices A.2 to A.9 and B |
+
 
 > A simulated corporate credit department that lends to real global companies and countries, takes in a stream of news (simulated or real), and uses an LLM analyst to decide whether each item is **positive, negative or neutral for the lender's portfolio**, and why.
 
-Status: draft intent for v0 · Owner: Sean · Last updated: 2026-12-11
+Status: full design for after v0 (first drafted as the v0 spec on 2026-12-11) · Owner: Sean · v0 tags added 2026-12-12
 Fixed decisions: Python · `typing.Protocol` at every seam · LangGraph for orchestration · real countries and Fortune Global 500 companies · structlog · Pydantic Logfire + Pydantic Evals
 
 ---
@@ -22,7 +56,7 @@ What it shows off in a portfolio:
 - **Production-grade observability.** Structured logs that tell a developer what broke and what to do, OpenTelemetry traces in Logfire, and the ability to record and deterministically replay any run end to end.
 - **Evaluation discipline.** Simulated events carry a hidden ground-truth label, so the analyst gets a score, a confusion matrix, a baseline to beat, and a test of whether it reasons from the book or from what it already "knows" about famous companies.
 
-### The core insight the project should make visible
+### The core insight the project should make visible `[v0 subset]`
 
 Good news for a company is not always good news for its lenders. The interesting cases are where the two split:
 
@@ -34,11 +68,11 @@ Good news for a company is not always good news for its lenders. The interesting
 | Local currency devalues 20% | n/a | **Negative** for a borrower with hard-currency debt and local revenue, **positive** for an exporter with dollar revenue and local costs |
 | A competitor goes bankrupt | Positive | Positive for the borrower, but **negative** if the competitor was also a borrower |
 
-v0 succeeds if the system gets these right and explains itself.
+The full design succeeds if the system gets these right and explains itself. v0 covers the first four rows.
 
 ---
 
-## 2. v0 scope
+## 2. Scope
 
 **In scope**
 
@@ -50,7 +84,7 @@ v0 succeeds if the system gets these right and explains itself.
 6. Observability: structlog logging, Logfire tracing, and record / replay of every agent action.
 7. A CLI to run everything, plus a simple dashboard with a chat panel to ask "why?".
 
-**Explicit non-goals for v0**
+**Explicit non-goals**
 
 - Live market data, real credit ratings feeds, or real financial statements pulled automatically. Company profiles are hand-curated, approximate and dated.
 - Regulatory capital (Basel IRB), real PD models, or pricing.
@@ -67,7 +101,7 @@ All entities are Pydantic models, loaded from YAML seed files, persisted in SQLi
 
 **What's real and what's simulated.** The countries and companies are real, and their *profiles* (sector, HQ, where they operate, rough revenue and debt currency mix) are hand-curated from public sources with an `as_of` date. The *bank relationship* is entirely simulated: which companies we lend to, how much, on what terms, and our internal rating. The README says this plainly.
 
-### 3.1 Countries
+### 3.1 Countries `[v0 subset]`
 
 ```
 Country
@@ -83,7 +117,7 @@ Country
 
 About 12 countries, chosen for variety, for example: United States, United Kingdom, Germany, France, Japan, China, India, South Korea, Brazil, Mexico, Saudi Arabia, Turkey, South Africa.
 
-### 3.2 Counterparties (corporates)
+### 3.2 Counterparties (corporates) `[v0 subset]`
 
 ```
 Counterparty
@@ -116,12 +150,12 @@ Supply-chain and competitor links should be real where well known (TSMC → Appl
 
 The bank also lends directly to some governments (e.g. Brazil, Mexico, Turkey, Saudi Arabia). A sovereign exposure is a facility whose obligor is a `Country`.
 
-### 3.4 Facilities and exposure
+### 3.4 Facilities and exposure `[v0 subset]`
 
 ```
 Facility
   id, obligor (counterparty or country)
-  product       one of the products in Appendix A (v0 subset still to be chosen)
+  product       one of the products in Appendix A (v0 uses six core-lending products, `docs/intent.md` §4.1)
   currency, committed, drawn, maturity
   seniority     senior_secured | senior_unsecured | subordinated
   lgd           loss given default, defaulted by seniority
@@ -135,11 +169,11 @@ Derivative trades need extra fields (notional, underlying, which side the bank i
 
 Roughly 50 to 70 facilities. Portfolio views roll up EAD and EL by obligor, country (domicile and operating), and sector.
 
-### 3.5 Limits (light touch in v0)
+### 3.5 Limits (light touch)
 
-Single-name, country and sector limits as plain numbers. v0 reports utilisation and flags breaches; nothing acts on them.
+Single-name, country and sector limits as plain numbers. The design reports utilisation and flags breaches; nothing acts on them.
 
-### 3.6 The linkage graph
+### 3.6 The linkage graph `[v0 subset]`
 
 Edges:
 
@@ -153,9 +187,9 @@ News about a country, a sector, or a company we *don't* lend to can still hit th
 
 ## 4. News
 
-### 4.1 One protocol, several sources
+### 4.1 One protocol, several sources `[v0 subset]`
 
-Everything downstream consumes `NewsItem`s from a `NewsSource` (§5). v0 ships:
+Everything downstream consumes `NewsItem`s from a `NewsSource` (§5). The design ships:
 
 | Source | What it is | Labelled? | Used for |
 |---|---|---|---|
@@ -165,7 +199,7 @@ Everything downstream consumes `NewsItem`s from a `NewsSource` (§5). v0 ships:
 
 A `LabeledNewsSource` protocol extends `NewsSource` with `ground_truth(event_id)`. The eval harness only accepts labelled sources, so the type checker stops you scoring against unlabelled real news by accident.
 
-### 4.2 Simulated events: structure first, text second
+### 4.2 Simulated events: structure first, text second `[v0 subset]`
 
 Simulated events are generated as **structured `CreditEvent`s first**. The structured event determines the ground truth; the text is just a rendering of it. That's what keeps evaluation honest.
 
@@ -188,7 +222,7 @@ GroundTruth  (hidden from the analyst; simulated and replay sources only)
   tags           ["fx_mismatch", "leverage_up", ...]
 ```
 
-### 4.3 Event taxonomy
+### 4.3 Event taxonomy `[v0 subset]`
 
 Events are classified by **how they hurt or help a lender**, not by topic, because the same topic can cut either way. A buyback paid from spare cash and a buyback paid with new debt are both "buybacks"; only one is bad for creditors.
 
@@ -267,7 +301,7 @@ Severity is the rule's magnitude × status weight × the obligor's sensitivity (
 - **Rating-agency criteria.** Channels map to S&P's corporate building blocks (above). Country events map to S&P's five sovereign assessments: institutional, economic, external, fiscal and monetary. That gives each country event a clear home: an IMF programme is external and fiscal; a central bank losing its peg is monetary and external.
 - **Rating actions** are treated as signals, not causes: a downgrade confirms a channel move the bank may already have seen, so its severity is lower if a matching event was assessed in the last N days.
 
-#### 4.3.6 Rules
+#### 4.3.6 Rules `[v0 subset]`
 
 - One registered rule per type, e.g. `@rule("acquisition") def acquisition(event, obligor_ctx) -> RuleOutcome`, returning a list of `ChannelEffect(channel, sign, magnitude, hits: PD | LGD | EAD, code)` or `needs_judgement(reason)`.
 - `obligor_ctx` carries the counterparty profile and **our facilities** (seniority, currency, floating or fixed, derivative direction), because the same event can be good for the borrower and bad for us.
@@ -275,7 +309,7 @@ Severity is the rule's magnitude × status weight × the obligor's sensitivity (
 - The rulebook is versioned (`rulebook@v1`) and recorded in every run manifest. Each rule has table-driven unit tests and a short "rule card" (inputs, logic, examples). `credsim rules cards` generates `docs/rule_cards.md` from the rule registry and the matching `features/rules/*.feature` scenarios, and CI fails if the committed file is stale.
 - Noise: 20 to 25% of simulated items are irrelevant (entity not in the book and not linked), plus a slice of ambiguous or rumour-grade items where the right answer is neutral or low-severity.
 
-### 4.4 Randomisation
+### 4.4 Randomisation `[v0 subset]`
 
 - Seeded RNG so a run is fully reproducible (`--seed 42`).
 - Subject selection weighted towards the book but not exclusively in it.
@@ -284,12 +318,12 @@ Severity is the rule's magnitude × status weight × the obligor's sensitivity (
 - It decides which attributes the text will state; the rest stay unknown in the ground truth's `stated` list.
 - Optional clustering: a country shock raises the odds of follow-on company events there for a few ticks.
 
-### 4.5 Ground-truth rules and rendering
+### 4.5 Ground-truth rules and rendering `[v0 subset]`
 
 - **Ground truth:** the rulebook from §4.3.6 applied to the generated `CreditEvent`, **using only book attributes**. Example for an `fx_move` of currency C by −p%: hard-currency debt + revenue in C → `country_transfer` and `leverage` negative, scaled by mismatch × p; hard-currency revenue + costs in C → `cash_flow` positive; the sovereign with hard-currency debt → negative.
 - **Rendering:** template mode (default, deterministic) or LLM paraphrase mode (a cheap model rewrites into wire-story style without changing facts). The renderer must include every attribute in `stated` and none of the others; a round-trip check (render, then extract) catches drift. Text never states the impact on the lender.
 
-### 4.6 Simulated news about real companies
+### 4.6 Simulated news about real companies `[v0]`
 
 Generated stories about real firms are fiction, and some event types (restatements, covenant breaches) would be damaging if mistaken for real news. Rules:
 
@@ -297,15 +331,15 @@ Generated stories about real firms are fiction, and some event types (restatemen
 - Generated text never names real individuals (it says "the chief executive", not a name).
 - Simulated news stays inside the app and its eval reports. The README explains this, and screenshots show the label.
 
-### 4.7 Real news (basic, v0)
+### 4.7 Real news (basic)
 
-- `RssNewsSource` polls a short, configurable list of public business-news RSS feeds and keeps headline, summary, link and timestamp only (no full-article scraping in v0).
+- `RssNewsSource` polls a short, configurable list of public business-news RSS feeds and keeps headline, summary, link and timestamp only (no full-article scraping at first).
 - A cheap pre-filter drops items that mention no book entity or alias, before anything reaches the analyst.
 - Items run through the same analyst graph. With no labels, the dashboard shows them as unscored; spot-labelling a sample by hand is a v1 idea.
 
 ---
 
-## 5. Component seams (Protocols)
+## 5. Component seams (Protocols) `[v0 subset]`
 
 The core is written against protocols in `src/credsim/ports.py`, using the shared models in `src/credsim/domain/`. Adapters in `src/credsim/adapters/` implement the protocols. Wiring happens in one composition root (`src/credsim/app.py`), which reads a single typed `Settings` object (§12.1) and nothing else. No DI framework: constructor injection and plain functions.
 
@@ -400,7 +434,7 @@ class EvalRunner(Protocol):
     def run(self, analyst: CreditAnalyst, cases: LabeledNewsSource, *, name: str) -> EvalResult: ...
 ```
 
-**Adapters in v0**
+**Adapters**
 
 | Protocol | Implementations |
 |---|---|
@@ -427,7 +461,7 @@ class EvalRunner(Protocol):
 
 ---
 
-## 6. The analyst's perspective
+## 6. The analyst's perspective `[v0]`
 
 The analyst always answers from the **lender's** point of view: does this change the probability or size of loss on our book?
 
@@ -441,7 +475,7 @@ Because the companies are real, the model brings its own priors ("Boeing has qua
 
 ---
 
-## 7. The LangGraph graphs
+## 7. The LangGraph graphs `[v0 subset]`
 
 LangGraph orchestrates everything LLM-shaped: the per-item **analyst graph** and the **chat graph**. The deterministic parts (portfolio, generator, rules engine, eval) stay plain Python behind their protocols, which keeps the ground truth independent of the thing being graded.
 
@@ -463,7 +497,7 @@ def build_analyst_graph(deps: AnalystDeps) -> CompiledStateGraph: ...
 
 `LangGraphAnalyst` wraps the compiled graph and implements `CreditAnalyst`, so the CLI, dashboard and eval never import LangGraph directly.
 
-### 7.1 Typed state
+### 7.1 Typed state `[v0 subset]`
 
 ```python
 class Candidate(BaseModel):
@@ -532,12 +566,12 @@ class AnalystState(BaseModel):
 - **assess** runs once per candidate in parallel via `Send`, as a small ReAct loop (`ToolNode` + `tools_condition`) with read-only tools: `get_counterparty`, `get_facilities`, `get_country`, `get_linked_entities`. In `rules_first` mode it does two jobs: writes the rationale for rule-decided impacts (citing the rule code and tool data, without changing the direction), and **decides** direction only for `needs_judgement` candidates, marked `decided_by: llm_judgement`. In `llm_judgement` mode the rules node is skipped and assess decides everything, which is the comparison arm in §9. Returning `neutral` for a candidate is normal.
 - **aggregate** computes the overall label as arithmetic (net of severity × EAD with a neutral band), plus one LLM call for the summary and `suggested_action`.
 - **validate** checks the schema, that every id exists, and that `ead_affected` matches the repository. Retries at most twice, then persists with `needs_review`.
-- **human_review** (optional v0 stretch): `interrupt()` pauses high-severity assessments until someone approves or overrides in the dashboard.
+- **human_review** (optional stretch): `interrupt()` pauses high-severity assessments until someone approves or overrides in the dashboard.
 - **persist** calls `AssessmentStore.save()`.
 
 **Checkpointing:** compile with LangGraph's SQLite checkpointer, one thread per news item. That gives resumable runs, the review pause, and a step-by-step trace for the "why" view.
 
-### 7.3 Output schema
+### 7.3 Output schema `[v0 subset]`
 
 ```json
 {
@@ -577,7 +611,7 @@ A ReAct-style agent (`create_react_agent` or a hand-built `agent → ToolNode` l
 
 ## 8. How results are surfaced
 
-### 8.1 CLI (pydantic-settings)
+### 8.1 CLI (pydantic-settings) `[v0 subset]`
 
 ```
 credsim seed                                  # load YAML seed
@@ -586,7 +620,7 @@ credsim ingest --source sim|replay|rss        # pull from any NewsSource
 credsim classify [--analyst langgraph|baseline|masked]
 credsim run --source sim --ticks 30           # ingest + classify on the clock
 credsim eval --dataset analyst_golden_v1 [--analyst ...]              # live models
-credsim eval --dataset analyst_golden_v1 --from-run demo-v0-seed42    # from a recording, strict, no API key
+credsim eval --dataset analyst_golden_v1 --from-run demo-seed42    # from a recording, strict, no API key
 credsim chat
 credsim runs list | show <run_id>
 credsim replay <run_id> [--item ID] [--strict] [--show-diff]   # deterministic, no API calls
@@ -665,7 +699,7 @@ The analyst's default mode applies the same rulebook that generated the ground t
 
 The `llm_judgement` mode (the LLM decides everything, no rules) runs on the same dataset as a comparison arm. Where it disagrees with the rules, the item goes into a review queue: either the rule is wrong or the model is, and both are worth knowing.
 
-### 9.4 Keeping it honest with real names
+### 9.4 Keeping it honest with real names `[v0 subset]`
 
 Real companies bring model priors into the room, so the eval adds two checks:
 
@@ -678,7 +712,7 @@ Real companies bring model priors into the room, so the eval adds two checks:
 
 | Mode | When | What it catches |
 |---|---|---|
-| Replay (strict) | Every PR in CI; free and deterministic: `credsim eval --dataset analyst_golden_v1 --from-run demo-v0-seed42` | Code regressions: same recorded model outputs, different result means our code changed behaviour. A changed prompt fails with `REPLAY_INPUT_CHANGED` and needs a re-record (§11.3) |
+| Replay (strict) | Every PR in CI; free and deterministic: `credsim eval --dataset analyst_golden_v1 --from-run demo-seed42` | Code regressions: same recorded model outputs, different result means our code changed behaviour. A changed prompt fails with `REPLAY_INPUT_CHANGED` and needs a re-record (§11.3) |
 | Live | On demand and nightly | Model, prompt and data regressions |
 | Online | On the RSS source | No ground truth, so only schema, grounding, trajectory and judge checks on live items |
 
@@ -690,14 +724,14 @@ Each eval run gets a `run_id` and manifest, sends its spans to Logfire, and writ
 
 Goal: when something fails, the log line alone tells a developer **what failed, where, on which input, whether it's safe to retry, what to do next, and how to reproduce it.**
 
-### 10.1 Setup
+### 10.1 Setup `[v0 subset]`
 
 - structlog configured once in the composition root. All stdlib logging (LangChain, httpx, the Anthropic SDK) is routed through structlog's `ProcessorFormatter`, so every log line has the same shape.
 - Processor chain: `merge_contextvars` → add log level → ISO-8601 UTC timestamp → add OpenTelemetry `trace_id` / `span_id` (from the current span, as structlog's docs suggest; flattened to top-level keys so they're easy to query) → callsite (module, function, line) on WARNING and above → structured tracebacks (`dict_tracebacks`) → redaction → backend processors from `Telemetry` → renderer.
 - The tracing backend can add processors via `Telemetry.structlog_processors()`. With Logfire, that's `logfire.StructlogProcessor()`, which sends every log event to Logfire next to the traces (Logfire's docs say it must come before the final renderer). Because each line also carries `trace_id` and `span_id`, the local JSON log file links to the trace with any backend, or none.
 - Renderer: JSON lines to `logs/credsim.jsonl` always; pretty console output in dev, JSON in CI.
 
-### 10.2 Bound context
+### 10.2 Bound context `[v0 subset]`
 
 Context is bound with `structlog.contextvars` at the boundary where it becomes known, so nothing is passed around by hand:
 
@@ -812,7 +846,7 @@ Using the Logfire SDK purely as a local OpenTelemetry setup inside `LangfuseTele
 - **What's recorded:** every LLM call (full request, response, model, params, token usage, latency) and every tool call (args, result). Each is stored under its **position**, `CallKey = (run_id, item_id, node, obligor_id, call_index)`, with its input fingerprints kept alongside rather than in the key: an overall `input_hash` and one hash per part (`prompt_version`, system prompt, messages, tool schemas, model and params). Plus raw ingested news (RSS items are stored, so replaying a real-news run never refetches) and the **run manifest**: git sha, config hash, seed, dataset version, model ids, prompt versions, package versions.
 - **How replay works:** in replay mode the composition root injects a `ReplayChatModel` (implements `BaseChatModel`) and replaying tool wrappers that serve recorded outputs from `RunArchive.lookup()`. The graph code doesn't know it's replaying.
 - **Strict vs lenient:** `lookup()` finds the recording by position, then the replaying model compares fingerprints. No recording at that position raises `REPLAY_MISS` (the graph took a different path). A recording whose input differs raises `REPLAY_INPUT_CHANGED`, naming the parts that changed with old and new hashes, e.g. "assess call 0 for cp_abinbev: system prompt changed (assess@v3 → assess@v4)". `credsim replay <run_id> --item ID --show-diff` prints the text diff. Lenient replay falls through to the live model on either error and logs it.
-- **Demo recording:** `runs/demo/demo-v0-seed42/` is a strict-replayable recording of the full analyst golden set, in `JsonlRunArchive` format so it diffs in review. It's committed (`.gitignore` has `runs/*` and `!runs/demo/`); every other run stays local. Re-record after an intended prompt or model change with `credsim eval --dataset analyst_golden_v1 --record --run-id demo-v0-seed42`.
+- **Demo recording:** `runs/demo/demo-seed42/` is a strict-replayable recording of the full analyst golden set, in `JsonlRunArchive` format so it diffs in review. It's committed (`.gitignore` has `runs/*` and `!runs/demo/`); every other run stays local. Re-record after an intended prompt or model change with `credsim eval --dataset analyst_golden_v1 --record --run-id demo-seed42`.
 - **Fork from a node:** combine both: recorded outputs for nodes before `--from-node`, a live model from that node on, written as a new run linked to its parent. That's the "what if I change the assess prompt for this one item?" loop.
 - **Diff:** `credsim diff <run_a> <run_b>` compares assessments and per-node outputs, which is how prompt or model changes get reviewed.
 
@@ -852,7 +886,7 @@ LangGraph and Protocols are fixed. The rest are defaults; change any of them.
 | Tests | pytest + pytest-bdd (§12.3), in-memory fakes for every protocol, LangChain's fake chat model |
 | CI | GitHub Actions: ruff, git-secrets and zizmor on every PR and push to main (already in the repo); type check and tests to add (§12.4) |
 
-### 12.1 Configuration: pydantic-settings is the only source
+### 12.1 Configuration: pydantic-settings is the only source `[v0 subset]`
 
 Every flag, environment variable and config value goes through one typed `Settings` model in `src/credsim/settings.py`. No module reads `os.environ`, `os.getenv` or a config file itself (the one exception, writing third-party variables, is below); a ruff banned-API rule (`TID251`) bans `os.environ` / `os.getenv` outside `settings.py` and `app.py`, so a stray one fails CI.
 
@@ -896,7 +930,7 @@ class Settings(BaseSettings):
 
 **Recorded with every run.** The run manifest (§11) stores the resolved settings with secrets dropped, plus which source set each value. `credsim config show` prints the same thing, so "why did it use Langfuse?" has a one-command answer.
 
-### 12.2 Tooling: uv, hatchling and hatch
+### 12.2 Tooling: uv, hatchling and hatch `[v0]`
 
 The three overlap, so each gets one job:
 
@@ -914,12 +948,12 @@ Common commands, all through uv:
 uv sync                         # create the env from uv.lock
 uv run pytest                   # unit, graph and BDD tests
 uv run pytest -m bdd            # behaviour specs only
-uv run credsim eval --dataset analyst_golden_v1 --from-run demo-v0-seed42   # evals from the recording
+uv run credsim eval --dataset analyst_golden_v1 --from-run demo-seed42   # evals from the recording
 uv build                        # sdist + wheel via hatchling
 uvx hatch version minor         # bump the version
 ```
 
-### 12.3 Tests: pytest and pytest-bdd
+### 12.3 Tests: pytest and pytest-bdd `[v0 subset]`
 
 Plain pytest tests and pytest-bdd scenarios run in the same `pytest` session. The split:
 
@@ -934,14 +968,14 @@ Feature files never call a live model. Anything that needs one belongs in the Py
 
 Steps live in `tests/steps/` and are shared across features (`given`, `when`, `then` with `parsers.parse` for numbers and names; `target_fixture` to pass results between steps). Markers: `bdd`, `unit`, `graph`, `slow`.
 
-### 12.4 CI
+### 12.4 CI `[v0 subset]`
 
 - **Already in the repo:** GitHub Actions run ruff, git-secrets and zizmor (workflow security audit) on every pull request and on every push to main.
-- **To add for v0:** `uv sync --locked` (fails if `uv.lock` is stale), pyright, `uv run pytest` (unit, graph and BDD), the strict-replay eval (`credsim eval --dataset analyst_golden_v1 --from-run demo-v0-seed42`, no API key), and a check that `docs/rule_cards.md` matches `credsim rules cards`. Live evals run on demand, not in CI.
+- **To add:** `uv sync --locked` (fails if `uv.lock` is stale), pyright, `uv run pytest` (unit, graph and BDD), the strict-replay eval (`credsim eval --dataset analyst_golden_v1 --from-run demo-seed42`, no API key), and a check that `docs/rule_cards.md` matches `credsim rules cards`. Live evals run on demand, not in CI.
 
-### 12.5 Layout
+### 12.5 Layout `[v0 subset]`
 
-**Record / replay:** see §11.3. The demo recording `runs/demo/demo-v0-seed42/` ships in the repo, so tests, CI and a reviewer cloning it can run the pipeline and eval without an API key.
+**Record / replay:** see §11.3. The demo recording `runs/demo/demo-seed42/` ships in the repo, so tests, CI and a reviewer cloning it can run the pipeline and eval without an API key.
 
 ```
                        ┌──────────── composition root (app.py + Settings) ───────────────┐
@@ -1009,16 +1043,16 @@ credit-risk-simulator/
 │   └── fakes.py            # in-memory protocol fakes
 ├── evals/datasets/         # versioned eval cases (§9.2)
 ├── reports/  logs/         # git-ignored
-└── runs/                   # git-ignored, except runs/demo/demo-v0-seed42/ (committed recording)
+└── runs/                   # git-ignored, except runs/demo/demo-seed42/ (committed recording)
 ```
 
 ---
 
-## 13. v0 success criteria
+## 13. Success criteria
 
-v0 is done when:
+The full design is done when:
 
-1. `credsim seed && credsim run --source sim --ticks 30` works end to end from a fresh clone, and `credsim eval --dataset analyst_golden_v1 --from-run demo-v0-seed42` runs with no API key.
+1. `credsim seed && credsim run --source sim --ticks 30` works end to end from a fresh clone, and `credsim eval --dataset analyst_golden_v1 --from-run demo-seed42` runs with no API key.
 2. The book has ~12 real countries, ~30 Fortune Global 500 companies across at least five regions, 50+ facilities, and a non-trivial linkage graph.
 3. Every seam in §5 is a Protocol with at least one real adapter and one in-memory fake, and strict type checking passes.
 4. Swapping `--source sim` for `--source rss` runs the same analyst unchanged.
@@ -1034,7 +1068,7 @@ v0 is done when:
 
 ---
 
-## 14. A worked example (for the README)
+## 14. A worked example (for the README) `[v0 subset]`
 
 **News (simulated):** "[SIMULATED] Brazil's real fell 20% against the dollar after the central bank abandoned its defence of the currency."
 
@@ -1052,7 +1086,7 @@ Extracted event: `macro_markets / fx_move`, status `completed`, `{currency: BRL,
 
 ---
 
-## 15. Beyond v0 (v1+ ideas)
+## 15. Beyond the full design
 
 - **Better real news:** more sources (GDELT, a licensed news API) as new `NewsSource` adapters; full-article fetch where licensing allows; hand-labelling a sample to score real-news accuracy.
 - **Real data adapters:** a `PortfolioRepository` that refreshes company financials from public filings, and agency ratings as an input to internal ratings.
@@ -1070,8 +1104,8 @@ Extracted event: `macro_markets / fx_move`, status `completed`, `{currency: BRL,
 - Does Langfuse render the LangSmith OTel bridge's LangGraph spans well, or does `LangfuseTelemetry` need Langfuse's own `CallbackHandler`? Same one-day spike as below.
 - Do LangGraph's spans (via the LangSmith OTel bridge) show up in Pydantic Evals' span tree for `HasMatchingSpan`? The docs say evals capture all OpenTelemetry spans during a case, but don't name LangGraph. A one-day spike with `DebugSpans` settles it; the fallback is trajectory checks against recordings instead of spans.
 - Which Appendix A products go into v0? The catalogue gives each one's exposure mechanics and a rough modelling effort. **Decided 2026-12-12:** core corporate lending (A.1) only; the v0 subset is in [`docs/intent.md`](../intent.md) §4.1.
-- Which families and types go into v0? Appendix C lists about 60; the success criteria ask for 15+ across 8 families.
-- Should rules see the **lender's own facilities** (seniority, currency, derivative direction) in v0, or only the borrower's profile? Facility-aware rules are more realistic (secured refinancing hurts unsecured lenders) but need more seed data.
+- Which families and types come after v0's four? Appendix C lists about 60; the success criteria ask for 15+ across 8 families.
+- Should rules see the **lender's own facilities** (seniority, currency, derivative direction), or only the borrower's profile? Facility-aware rules are more realistic (secured refinancing hurts unsecured lenders) but need more seed data.
 - Status weights (rumour 0.25 … completed 1.0) are a starting guess. Worth checking against how a credit officer would actually react.
 - Should ground truth allow "mixed" as a fourth overall label, or keep three classes with the exposure-weighted net?
 - How hard should paraphrase mode be? Misleading quotes and buried details are realistic but make the eval noisier.
@@ -1079,9 +1113,9 @@ Extracted event: `macro_markets / fx_move`, status `completed`, `{currency: BRL,
 
 ---
 
-## Appendix A: Product catalogue (for picking v0 scope)
+## Appendix A: Product catalogue
 
-The products a large international bank offers corporate and sovereign clients, grouped by family. Nothing here is in or out of v0 yet; this is the menu.
+The products a large international bank offers corporate and sovereign clients, grouped by family. v0 uses six core-lending products from A.1, tagged `[v0]` below; the rest is the menu for later versions.
 
 For each product: what it is, **how it creates credit exposure for the bank**, and a rough **sim effort** (L / M / H) for modelling it in this project. Effort is about modelling, not importance.
 
@@ -1120,20 +1154,20 @@ Two consequences for the simulator:
 
 **Collateral (CSA).** Banks with each other usually margin daily. Corporates and sovereigns often trade with no CSA or a one-way CSA, so their derivative exposure is mostly unmargined. That's the realistic default for this book.
 
-### A.1 Core corporate lending
+### A.1 Core corporate lending `[v0 subset]`
 
 | Product | What it is | How it creates exposure | Sim effort |
 |---|---|---|---|
-| Bilateral term loan | Fixed amount, drawn early, repaid on a schedule (amortising) or at the end (bullet) | Funded: outstanding balance. Bullet loans keep full exposure to maturity | L |
-| Revolving credit facility (RCF) | Line the client can draw, repay and redraw, typically for working capital | Drawn + 40% of undrawn. Clients draw hardest when stressed, so undrawn is real exposure | L |
+| Bilateral term loan `[v0]` | Fixed amount, drawn early, repaid on a schedule (amortising) or at the end (bullet) | Funded: outstanding balance. Bullet loans keep full exposure to maturity | L |
+| Revolving credit facility (RCF) `[v0]` | Line the client can draw, repay and redraw, typically for working capital | Drawn + 40% of undrawn. Clients draw hardest when stressed, so undrawn is real exposure | L |
 | Commercial paper backstop | RCF that refinances maturing CP if the market shuts | Usually undrawn; gets fully drawn exactly when CP markets close. High stress sensitivity | M |
 | Swingline | Very short (often same-day, up to ~5 days) sub-facility inside an RCF, often supporting CP | Small, short, but drawn in liquidity crunches | L |
-| Overdraft / uncommitted line | On-demand borrowing on the operating account | Drawn balance; undrawn often cancellable (10% CCF) | L |
-| Syndicated loan (participant) | Large loan split across a syndicate; each lender is severally liable for its own share | Bank's share only, drawn + CCF × undrawn. Agent role adds operational, not credit, exposure | L |
+| Overdraft / uncommitted line `[v0]` | On-demand borrowing on the operating account | Drawn balance; undrawn often cancellable (10% CCF) | L |
+| Syndicated loan (participant) `[v0]` | Large loan split across a syndicate; each lender is severally liable for its own share | Bank's share only, drawn + CCF × undrawn. Agent role adds operational, not credit, exposure | L |
 | Syndicated loan (arranger / underwriter) | Bank commits to the whole amount, then sells down to a target hold | Before sell-down, exposure is the full underwrite; if markets turn (bad news), the bank can be stuck holding more than planned | M |
-| Bridge loan | Short-term loan to bridge to a bond, equity raise or asset sale, often for an acquisition | Full commitment until the takeout happens. Risk is that the takeout fails, leaving a large, short, often unsecured exposure | M |
+| Bridge loan `[v0]` | Short-term loan to bridge to a bond, equity raise or asset sale, often for an acquisition | Full commitment until the takeout happens. Risk is that the takeout fails, leaving a large, short, often unsecured exposure | M |
 | Acquisition / leveraged finance (TLA, TLB, capex facility) | Debt package funding an acquisition or LBO; TLA amortising (~6y), TLB bullet (~7y) | Funded, high leverage, covenant-dependent. Very sensitive to earnings misses and rate rises | M |
-| Delayed-draw term loan | Committed term loan drawable later (e.g. for a planned acquisition) | Undrawn commitment until drawn, then funded | L |
+| Delayed-draw term loan `[v0]` | Committed term loan drawable later (e.g. for a planned acquisition) | Undrawn commitment until drawn, then funded | L |
 | Sustainability-linked loan | Margin steps up or down on ESG KPIs | Same as underlying loan; ESG news affects pricing more than PD | L |
 | Asset-based lending | Revolving line capped by a borrowing base of receivables and inventory | Drawn amount, limited by collateral; exposure shrinks if the borrowing base falls | M |
 | Reserve-based lending | Oil and gas loan sized on proven reserves, redetermined periodically | Borrowing base moves with oil prices; a price shock can cut the base below drawn amounts | M |
@@ -1271,7 +1305,7 @@ Most corporate derivatives are hedges of the client's business or debt. Exposure
 
 ### A.8 What each family needs in the data model
 
-If a family makes v0, the `Facility` model needs roughly these extra fields:
+When a family is added, the `Facility` model needs roughly these extra fields:
 
 | Family | Extra fields |
 |---|---|
@@ -1315,7 +1349,7 @@ Product descriptions not covered by these sources (bridge loans, RBL, ABL, ASR, 
 
 ---
 
-## Appendix C: Event types, attributes and rule sketches
+## Appendix C: Event types, attributes and rule sketches `[v0 subset]`
 
 Direction shown is for the **named borrower** unless noted. "Our seniority" means the rule also reads our facilities. Every type has `status` (§4.3.4); attributes not stated in the text stay unknown.
 
@@ -1323,7 +1357,7 @@ Direction shown is for the **named borrower** unless noted. "Our seniority" mean
 
 | Type | Key attributes | Rule sketch |
 |---|---|---|
-| `share_buyback` | size % of market cap, size vs FCF, funding (cash / debt), leverage vs target | Debt-funded or above FCF: leverage −. Cash, under target: neutral |
+| `share_buyback` | size % of market cap, size vs FCF, funding (cash / debt), leverage vs target | Debt-funded or above FCF: leverage −. Cash, under target: neutral `[v0]` |
 | `special_dividend` | size vs FCF, funding | As buyback |
 | `dividend_cut` | % cut, stated reason (conserve cash / distress) | Conserve cash: leverage + (small). Paired with distress: signal − |
 | `debt_issuance` | amount vs EBITDA, use of proceeds (refinance / M&A / shareholder returns / capex), secured | Refinance: liquidity +. Shareholder returns: leverage −. Secured and ours unsecured: asset_quality − |
@@ -1336,9 +1370,9 @@ Direction shown is for the **named borrower** unless noted. "Our seniority" mean
 
 | Type | Key attributes | Rule sketch |
 |---|---|---|
-| `acquisition` | role (acquirer / target), funding mix, deal value vs EBITDA, relative credit quality | See §4.3.3 |
+| `acquisition` | role (acquirer / target), funding mix, deal value vs EBITDA, relative credit quality | See §4.3.3 `[v0]` |
 | `merger` | relative size, pro-forma leverage | Pro-forma leverage up: −; stronger partner: support + |
-| `divestiture` | proceeds use (debt paydown / buyback), share of EBITDA sold | Paydown: leverage +. Buyback with proceeds and EBITDA lost: − |
+| `divestiture` | proceeds use (debt paydown / buyback), share of EBITDA sold | Paydown: leverage +. Buyback with proceeds and EBITDA lost: − `[v0]` |
 | `spin_off` | share of EBITDA leaving, debt allocation | Debt left behind with less EBITDA: leverage − |
 | `lbo_take_private` | role, pro-forma leverage | Target: leverage − (strong), change-of-control clauses checked |
 
@@ -1406,7 +1440,7 @@ Direction shown is for the **named borrower** unless noted. "Our seniority" mean
 | Type | Key attributes | Rule sketch |
 |---|---|---|
 | `policy_rate_change` | country, bps, surprise flag | Floating-rate borrowers in that currency: cash_flow − on hikes. Sovereign: fiscal − |
-| `fx_move` | currency, % vs USD | Currency mismatch decides sign (§4.5) |
+| `fx_move` | currency, % vs USD | Currency mismatch decides sign (§4.5) `[v0]` |
 | `inflation_surprise` | country, pp vs expected | Cost-heavy borrowers: cash_flow − |
 | `commodity_price_move` | commodity, % change | Producers +, heavy users −, commodity exporters' sovereigns ± |
 | `growth_surprise` | country, pp vs expected | Domestic-revenue borrowers ± |

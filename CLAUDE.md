@@ -118,12 +118,12 @@ rg -lP '^\s*(from|import)\s+credsim\.(?!domain\b)' src/credsim/domain   # domain
 
 ## Record, replay and evals without an API key (§9.5, §11.3)
 
-The demo recording `runs/demo/demo-v0-seed42/` ships in the repo (`JsonlRunArchive` format; every
+The demo recording `runs/demo/demo-seed42/` ships in the repo (`JsonlRunArchive` format; every
 other run under `runs/` is git-ignored). Strict replay serves every LLM and tool call from the recording,
 so it needs no `ANTHROPIC_API_KEY` and makes zero model calls:
 
 ```bash
-env -u ANTHROPIC_API_KEY uv run credsim eval --dataset analyst_golden_v1 --from-run demo-v0-seed42
+env -u ANTHROPIC_API_KEY uv run credsim eval --dataset analyst_golden_v1 --from-run demo-seed42
 env -u ANTHROPIC_API_KEY uv run credsim replay <run_id> --strict
 uv run credsim replay <run_id> --item <item_id> --show-diff   # text diff of a changed call input
 uv run credsim diff <run_id> <replay_run_id>          # what changed, case by case
@@ -144,7 +144,7 @@ Unsetting the key proves the point: a strict replay that tries a live call fails
     changed (prompt version, system prompt, messages, tool schemas, model and params); `--show-diff`
     prints the text. You changed a prompt, a schema, tool output or code upstream of an LLM call.
   - If the change is intended, bump `prompt_version` and re-record with
-    `credsim eval --dataset analyst_golden_v1 --record --run-id demo-v0-seed42` (that needs a live key and
+    `credsim eval --dataset analyst_golden_v1 --record --run-id demo-seed42` (that needs a live key and
     costs money, so ask the developer first). If not, you found the regression.
 - Never run `--live`, `--record`, `credsim eval` without `--from-run`, or `--paraphrase` without being
   asked: they call the paid API.
