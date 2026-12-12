@@ -1,6 +1,6 @@
 # Python .gitignore for credsim.
 # Base: GitHub's Python template (github/gitignore, Python.gitignore); project additions at the end.
-# uv.lock stays tracked: uv owns the lockfile (docs/intent.md §12.2).
+# uv.lock stays tracked: uv owns the lockfile (docs/future-work/intent.md §12.2).
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

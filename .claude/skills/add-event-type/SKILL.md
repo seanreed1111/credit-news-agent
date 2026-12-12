@@ -5,7 +5,7 @@ description: Use when adding a new news event type (or a new family) to the cred
 
 # Add a news event type
 
-An event type lives in about eight places (intent.md §4.2 to §4.5, §9.2, Appendix C). Missing any one
+An event type lives in about eight places (`docs/future-work/intent.md` §4.2 to §4.5, §9.2, Appendix C). Missing any one
 breaks generation, extraction, ground truth or the eval, sometimes silently. Do them all in one change.
 
 Before starting, read §4.3 (taxonomy, channels, status weights, rules) and the type's row in Appendix C
@@ -91,7 +91,7 @@ def tariff(event: CreditEvent, obligor: ObligorContext) -> RuleOutcome:
 - Simulated items keep the `[SIMULATED]` label and name no real individuals (§4.6).
 - The round-trip test (render, then extract) must cover the new type.
 
-### 6. Appendix C row in `docs/intent.md`
+### 6. Appendix C row in `docs/future-work/intent.md`
 
 Add or update the row in the family's table: type key, key attributes, rule sketch (and the ISDA anchor
 or sovereign pillar column where that table has one). If the type is new to the taxonomy, also add it
@@ -152,7 +152,7 @@ def test_every_type_has_a_rule_feature() -> None:
     assert TYPES - featured == set()
 
 def test_every_type_is_in_appendix_c() -> None:
-    text = Path("docs/intent.md").read_text()
+    text = Path("docs/future-work/intent.md").read_text()
     appendix = text[text.index("## Appendix C"):]
     documented = set(re.findall(r"^\| `([a-z_]+)` \|", appendix, flags=re.M))
     assert TYPES - documented == set()

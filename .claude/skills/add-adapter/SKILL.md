@@ -5,7 +5,7 @@ description: Use when adding a new implementation of an existing credsim Protoco
 
 # Add an adapter (or a new Protocol)
 
-The project's design is ports and adapters (intent.md §5). An adapter is done only when all five
+The project's design is ports and adapters (`docs/future-work/intent.md` §5; v0 uses a subset, see `docs/intent.md`). An adapter is done only when all five
 pieces exist: Protocol, adapter, fake, test, wiring. Don't stop after the adapter file.
 
 ## 0. Decide which case you're in
@@ -36,7 +36,7 @@ class ThingSource(Protocol):
 
 ## 2. The adapter
 
-Put it where intent.md §12 says that kind of adapter lives:
+Put it where `docs/future-work/intent.md` §12 says that kind of adapter lives:
 
 | Protocol | Directory |
 |---|---|
@@ -132,4 +132,4 @@ rg -l '^\s*(from|import)\s+langgraph' src/credsim | rg -v '^src/credsim/agents/'
 rg -l 'credsim\.adapters|from \.+adapters' src/credsim | rg -v '^src/credsim/(app\.py|adapters/)'  # must be empty
 ```
 
-Then update the adapters table in intent.md §5 so the spec lists the new implementation.
+Then update the adapters table so the spec lists the new implementation: in `docs/intent.md` if the adapter is part of v0, otherwise in `docs/future-work/intent.md` §5.

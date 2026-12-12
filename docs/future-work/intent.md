@@ -1,3 +1,6 @@
+> **Note (2026-12-12):** this was the first v0 spec. It's kept here as the full design for later
+> versions; the v0 that gets built first is the much smaller [`docs/intent.md`](../intent.md).
+
 # Credit Desk Simulator: v0 Intent
 
 > A simulated corporate credit department that lends to real global companies and countries, takes in a stream of news (simulated or real), and uses an LLM analyst to decide whether each item is **positive, negative or neutral for the lender's portfolio**, and why.

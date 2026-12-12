@@ -1,4 +1,4 @@
-# Everything lives here (docs/intent.md §12.2). Dependencies, groups and the credsim entry point
+# Everything lives here (docs/future-work/intent.md §12.2). Dependencies, groups and the credsim entry point
 # are added with the first code.
 [build-system]
 requires = ["hatchling"]

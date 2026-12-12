@@ -12,8 +12,11 @@ so the analyst can be scored against a baseline.
 
 v0 is at the spec stage. There is no code yet beyond an empty `credsim` package.
 
-- [`docs/intent.md`](docs/intent.md): the v0 intent, covering scope, domain model, architecture,
-  observability, record and replay, and evaluation.
+- [`docs/intent.md`](docs/intent.md): the v0 intent, the smallest end-to-end version: a small book of
+  real companies, simulated news with a hidden answer, and an LLM analyst that rates each item positive,
+  negative or neutral for the lender and says why.
+- [`docs/future-work/intent.md`](docs/future-work/intent.md): the full design for later versions,
+  covering the event taxonomy, product catalogue, observability, record and replay, and evaluation.
 - [`docs/claude-setup.md`](docs/claude-setup.md): the Claude Code setup in this repo
   (`CLAUDE.md`, `.claude/`, `.mcp.json`) and how to connect the Logfire MCP server.
 

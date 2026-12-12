@@ -1,7 +1,7 @@
 # Claude Code setup
 
 Files for coding agents working on the credit desk simulator. They sit at the repo root and assume the
-spec is at `docs/intent.md`.
+v0 spec is at `docs/intent.md` and the full design at `docs/future-work/intent.md`.
 
 | File | What it does |
 |---|---|
@@ -43,7 +43,7 @@ claude mcp login plugin:logfire:logfire
 The plugin registers the server under a different name, so the allow-list in `.claude/settings.json`
 won't match it; you'll be asked before each query instead.
 
-## Names these files assume that intent.md doesn't fix yet
+## Names these files assume that `docs/future-work/intent.md` doesn't fix yet
 
 - Registries in the completeness test (`taxonomy.EVENT_TYPES`, `taxonomy.FAMILY_OF`, `rules.RULES`,
   `templates.TEMPLATES`, `simulated.DISTRIBUTIONS`) and the `tests/unit/rules/`, `tests/adapters/`,

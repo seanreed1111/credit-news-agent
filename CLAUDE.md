@@ -2,8 +2,15 @@
 
 Credit desk simulator: a simulated lender's book of real companies and countries, a news stream
 (simulated or RSS), and a LangGraph analyst that says whether each item is positive, negative or
-neutral for the lender, and why. The spec is `docs/intent.md`; section numbers below (§5, §7...)
-point into it. Read the relevant section before changing a component.
+neutral for the lender, and why. Two specs:
+
+- `docs/intent.md` is **v0**: the smallest end-to-end loop. Build only what it lists.
+- `docs/future-work/intent.md` is the full design. Section numbers below (§5, §7...) point into it.
+
+The architecture rules below hold from v0 on. Parts of this file describe things v0 defers (record and
+replay, the demo recording, eval datasets, Logfire, pytest-bdd features, the error taxonomy, rule cards);
+those apply once that part is built. Where this file and `docs/intent.md` differ for v0, the v0 spec wins.
+Read the relevant section before changing a component.
 
 ## Commands
 

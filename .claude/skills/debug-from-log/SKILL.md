@@ -6,7 +6,7 @@ description: Use when debugging a credsim failure that starts from a structlog l
 # Debug from a log line
 
 Every ERROR line is designed to say what failed, where, on which input, whether it's safe to retry, and
-how to reproduce it (intent.md §10.4). Use it. Don't start by reading code at random.
+how to reproduce it (`docs/future-work/intent.md` §10.4). Use it. Don't start by reading code at random.
 
 ## 1. Get the line and pull out the keys
 
