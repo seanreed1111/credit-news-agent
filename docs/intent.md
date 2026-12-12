@@ -23,6 +23,7 @@ Full design for later versions: [`docs/future-work/intent.md`](future-work/inten
 11. [Tests and CI](#11-tests-and-ci)
 12. [Done when](#12-done-when)
 13. [Deferred to later versions](#13-deferred-to-later-versions)
+14. [Decisions made while building v0](#14-decisions-made-while-building-v0)
 
 ---
 
@@ -72,14 +73,14 @@ wrong and the analyst doesn't.
 4. A keyword baseline analyst behind the same `CreditAnalyst` Protocol.
 5. `credsim run`: prints every item with the analyst's call, the reasons and the right answer, ends with
    an accuracy line, and writes the assessments to a JSONL file.
-6. Protocols at the four seams v0 has, pydantic-settings config and CLI, structlog JSON logs, plain
-   pytest with a fake chat model, so tests and CI need no API key.
+6. Protocols at the four seams v0 has, pydantic-settings config and CLI, structlog JSON logs, pytest and
+   pytest-bdd features with a fake chat model, so tests and CI need no API key.
 
 **Not in v0** (each is in the full spec; §13 maps them): real news, the full event taxonomy, rules-first
 analysis, severity, status and certainty weights, sovereign lending, derivatives, every product family
 beyond core lending,
 the linkage graph beyond country links, record and replay, Logfire and Langfuse tracing, Pydantic Evals,
-pytest-bdd, the error taxonomy, the dashboard and the chat graph.
+the error taxonomy, the dashboard and the chat graph.
 
 ## 3. Three decisions that keep v0 small
 
@@ -265,9 +266,10 @@ marked simulated are hypothetical; every number in a reason must come from the b
 positive; "fell", "cut", "loss" → negative) and gives that label to every candidate. It uses the same
 `find_exposed` linking function, so the two analysts differ only in judgement.
 
-The model is `claude-sonnet-5-5` through `langchain-anthropic`, set in settings. The analyst receives a
-`BaseChatModel` in its constructor and never builds one (CLAUDE.md rule 7), which is how tests swap in a
-fake.
+The model is `claude-sonnet-5-5` through `langchain-anthropic`, set in settings. The analyst receives an
+`LlmClient` (`ports.py`) in its constructor and never builds one (CLAUDE.md rule 7). Requests and responses are
+the frozen dataclasses in `credsim.contracts`, so tests script a `FakeLlmClient` with real-looking
+`LlmResponse` objects; `LangChainLlmClient` is the one adapter that wraps a `BaseChatModel`.
 
 `CreditAnalyst.assess` is synchronous in v0: the CLI handles one item at a time. It becomes async when
 there is a service to call it (the full spec's FastAPI idea, §15); v0 has no API and makes no HTTP calls
@@ -301,7 +303,7 @@ class AssessmentStore(Protocol):
     def save(self, a: Assessment, truth: GroundTruth | None) -> None: ...
 ```
 
-| Protocol | v0 adapter | Test fake (`tests/fakes.py`) |
+| Protocol | v0 adapter | Test fake (`credsim/tests/fakes.py`) |
 |---|---|---|
 | `NewsSource` / `LabeledNewsSource` | `SimulatedNewsSource` | `ListNewsSource` (fixed items and answers) |
 | `PortfolioRepository` | `YamlPortfolio` | `InMemoryPortfolio` |
@@ -360,18 +362,18 @@ Versions are the latest on PyPI, checked 2026-12-12. Pin them when the first cod
 | pydantic | 2.14.4 | Kept | All models |
 | pydantic-settings | 2.16.4 | Kept | Config and `CliApp` CLI |
 | langgraph | 1.3.3 | Kept | Three-node analyst graph (§3.2) |
-| langchain-core | 1.9.4 | Kept | `BaseChatModel` seam, fake chat model for tests |
+| langchain-core | 1.9.4 | Kept | `BaseChatModel`, wrapped by the one `LlmClient` adapter; fake chat model for that adapter's test |
 | langchain-anthropic | 1.9.1 | Kept | The LLM call |
 | PyYAML | 6.0.4 | Kept | Seed files |
 | structlog | 26.1.0 | Kept, trimmed | JSON logs with run and item context; no error taxonomy or trace ids yet |
 | pytest | 9.2.0 | Kept | All tests |
-| pyright | 1.1.414 | Kept | Strict mode checks adapters against Protocols, which is the architecture's point |
+| ty | 1.4.0 | Kept (replaces pyright) | Every rule an error, first-party code only; checks adapters against Protocols, which is the architecture's point |
 | ruff | 0.17.7 | Kept | Already in CI |
 | git-secrets, zizmor 1.33.1 | | Kept | Already in CI |
 | pydantic-evals | 2.81.0 | **Deferred** | Needs a frozen golden set to earn its place (§3.3) |
 | logfire | 6.2.0 | **Deferred** | Tracing matters once runs have many steps and a replay story; v0 has three nodes and JSON logs |
 | Langfuse | | **Deferred** | Alternative tracing backend, same reason |
-| pytest-bdd | 9.0.1 | **Deferred** | Its main use is readable rule scenarios; v0 has eight rules, covered by table-driven pytest |
+| pytest-bdd | 9.0.1 | Kept | Readable rule and workflow scenarios, next to the code they test |
 | SQLite, feedparser, Streamlit | | **Deferred** | JSONL output, no real news, no dashboard |
 
 ## 10. Layout
@@ -398,34 +400,38 @@ src/credsim/
 ├── agents/                # the only LangGraph code
 │   ├── state.py  prompts.py  analyst_graph.py
 │   └── nodes/             # find_exposed.py, assess.py, aggregate.py
+├── contracts/             # frozen dataclasses for every live request/response (see its README)
 ├── observability/logging.py
 ├── app.py                 # composition root and run loop
-└── cli.py                 # CliApp entry point (credsim = "credsim.cli:main")
+├── cli.py                 # CliApp entry point (credsim = "credsim.cli:main")
+└── tests/                 # shared test support: fakes.py, builders.py, paths.py, bdd/ (architecture, settings, run, cli)
 seed/                      # countries.yaml, counterparties.yaml, facilities.yaml
-tests/
-├── fakes.py               # Protocol fakes and FakeToolChatModel
-├── unit/                  # exposure, rules, linking, aggregate, generator, settings
-└── test_end_to_end.py     # whole run over the fake chat model
 ```
+
+Tests live next to the code they test, in a `tests/` package under each package (`domain/tests/`,
+`adapters/news/tests/`, ...); pytest-bdd tests sit in `tests/bdd/` with `features/` and `steps/` beside
+them. `testpaths = ["src"]` discovers all of it. Every import is `from credsim...`; the package is installed
+editable by `uv sync` and tests are left out of the wheel and sdist.
 
 The CLAUDE.md import checks (LangGraph only in `agents/`, adapters only in `app.py`, the analyst never
 touching ground truth, `domain/` importing only `domain/`) apply from the first commit.
 
 ## 11. Tests and CI
 
-- **Unit:** EAD; each rule, table-driven, including both buyback branches and both FX branches; linking
+- **Unit:** EAD; each rule, as pytest-bdd scenarios plus table-driven boundary tests (both buyback
+  branches, both FX branches, the thresholds and their order); linking
   (ticker, alias, country link, the noise item linking to nobody); aggregation and the neutral band;
   generator determinism (same seed, same items) and coverage of the six scenarios in the first six items;
   the analyst never receiving ground truth.
 - **Graph and end to end:** the real `LangGraphAnalyst` over a fake chat model, through `app.py` with the
-  in-memory store: the printed lines, the JSONL output and the log events (`structlog.testing.capture_logs`).
-- **Fake chat model:** `GenericFakeChatModel` from langchain-core 1.9.4 doesn't implement
-  `with_structured_output`. A five-line subclass in `tests/fakes.py` that overrides `bind_tools` to return
+  in-memory store and a `FakeLlmClient`: the printed lines, the JSONL output and the log events (`structlog.testing.capture_logs`).
+- **Fake chat model (LangChain adapter test only):** `GenericFakeChatModel` from langchain-core 1.9.4 doesn't implement
+  `with_structured_output`. A five-line subclass in `credsim/tests/fakes.py` that overrides `bind_tools` to return
   itself, fed `AIMessage`s whose `tool_calls` hold the `AssessmentDraft` arguments, makes the
   structured-output path work (checked against langchain-core 1.9.4).
 - **No test calls a live model.** A live run is `credsim run` by hand.
 - **CI:** the ruff, git-secrets and zizmor jobs stay as they are. Add one job with the first code:
-  `astral-sh/setup-uv` pinned by SHA, `uv sync --locked`, `uv run pyright`, `uv run pytest`, no API key,
+  `astral-sh/setup-uv` pinned by SHA, `uv sync --locked`, `uv run ty check`, `uv run pytest`, no API key,
   `permissions: contents: read`, `persist-credentials: false`, checked with `uvx zizmor@1.33.1 .`.
 
 ## 12. Done when
@@ -439,7 +445,7 @@ touching ground truth, `domain/` importing only `domain/`) apply from the first 
 4. The LLM analyst beats the keyword baseline on overall direction for seed 42, and gets the debt-funded
    buyback and the exporter in the currency fall right. (A target to revisit after the first run.)
 5. The same seed gives the same items.
-6. `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest` passes with no
+6. `uv run ruff check . && uv run ruff format --check . && uv run ty check && uv run pytest` passes with no
    network or key, CLAUDE.md's import checks print nothing, and CI is green.
 7. The README shows one example run and says plainly that the news and the bank's book are simulated.
 
@@ -465,5 +471,48 @@ the golden set and Pydantic Evals, then the fuller taxonomy with rules-first mod
 | Logfire, Langfuse and the `Telemetry` seam | §11.1 |
 | Recording, strict replay, the demo recording, fork and diff | §11.2 to §11.4 |
 | `credsim.toml`, `credsim config show`, the full `Settings` tree | §12.1 |
-| pytest-bdd features | §12.3 |
+| More pytest-bdd features (evals, replay) | §12.3 |
 | Open questions (v0 event types, facility-aware rules, a fourth "mixed" label, RSS feeds) | §16 |
+
+## 14. Decisions made while building v0
+
+The sections above say what v0 is. These are the points the spec left open, as they were settled in the
+code and tests. Change one here and in the code together.
+
+**Scoring**
+
+- A borrower the analyst linked that the answer key does not list is scored against `neutral`. A borrower
+  the answer key lists that the analyst never linked is printed as `missing` and counts as wrong.
+- An item whose assessment fails (the model did not call `record_assessment`, an error from the model)
+  counts as wrong in both totals, is not written to the JSONL file, and the accuracy line says how many
+  failed. The run carries on; the exit code is 1.
+- The keyword baseline reads the headline only. A headline with no word from its list, or the same number
+  of positive and negative words, is `neutral`, and the reason says so.
+
+**Ground truth**
+
+- An overall net of exactly zero is `neutral`, even with a neutral band of 0. Zero has no sign.
+- Facility amounts are USD millions whatever the facility's `currency` says; v0 does no conversion.
+- The generator never draws, and the rules refuse (`ValueError`), an acquisition with no rule: debt-funded
+  under 1x EBITDA, or cash-funded at 1x or over. Stock-funded deals are always neutral.
+- The FX thresholds (revenue 0.2, cost 0.3, exporter revenue ceiling 0.2) are constants in
+  `domain/rules.py`, because v0 has no `credsim.toml`. They are a rule, not a tuning knob: never change
+  one to make a run score better.
+- A company with debt in the falling currency but no revenue, cost or operations in it is not judged.
+
+**Interface**
+
+- `credsim run` exit codes: 0 all items assessed, 1 some items failed, 2 usage or configuration error
+  (bad flag or value, missing `ANTHROPIC_API_KEY` for the `langgraph` analyst, unreadable book).
+- The results file path is printed on stderr, so stdout holds only the report.
+- The API key is read from the environment or `.env` only; `--anthropic-api-key` is refused so a key
+  never lands in shell history. pydantic-settings turns the one-letter field `n` into `-n`, so
+  `cli.main` rewrites `--n` and `--n=` to `-n`.
+- `DEFAULT_MODEL` (`claude-sonnet-5-5`) is defined in `credsim.contracts` and `Settings.model` defaults to it.
+- The analyst takes an `LlmClient` (`ports.py`), not a LangChain chat model, as CLAUDE.md rule 7 says;
+  only `adapters/llm/langchain_client.py` and `app.py` import LangChain.
+
+**Tooling**
+
+- On Windows, `rg` prints backslash paths, so the CLAUDE.md import checks that filter with
+  `rg -v '^src/credsim/...'` need `| tr '\\' '/'` before the filter, or they list every file.

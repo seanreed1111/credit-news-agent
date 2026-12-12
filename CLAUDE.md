@@ -8,24 +8,25 @@ neutral for the lender, and why. Two specs:
 - `docs/future-work/intent.md` is the full design. Section numbers below (§5, §7...) point into it.
 
 The architecture rules below hold from v0 on. Parts of this file describe things v0 defers (record and
-replay, the demo recording, eval datasets, Logfire, pytest-bdd features, the error taxonomy, rule cards);
+replay, the demo recording, eval datasets, Logfire, the error taxonomy, rule cards);
 those apply once that part is built. Where this file and `docs/intent.md` differ for v0, the v0 spec wins.
 Read the relevant section before changing a component.
 
 ## Commands
 
 ```bash
-uv sync                          # create the env from uv.lock (Python 3.12)
-uv run ruff check . && uv run ruff format --check .
-uv run pyright                   # strict mode; adapters are checked against their Protocols structurally
-uv run pytest                    # unit, graph and BDD tests; no network, no API key
+uv sync                          # create .venv from uv.lock and install credsim itself, editable (Python 3.12+)
+uv run ruff check . && uv run ruff format --check .   # first-party code under src/ only
+uv run ty check                  # every rule an error; first-party code under src/ only
+uv run pytest                    # discovers every <pkg>/tests under src/; no network, no API key
+uv run pytest src/credsim/domain      # the tests of one package
 uv run pytest -k <name> -x       # one test, stop at first failure
 uv run pytest -m bdd             # pytest-bdd behaviour specs only
 uv build                         # sdist + wheel via hatchling
 uvx hatch version minor          # bump the version (hatch does versions only; uv owns envs)
 ```
 
-Before you say a change is done, run all four and the import checks below. All must pass.
+Before you say a change is done, run ruff, ty and pytest and the import checks below. All must pass.
 
 ### CI checks on every pull request and push to main
 
@@ -54,9 +55,26 @@ Never commit a key, even a revoked one: history is scanned too. Add a true false
 - **uv** owns Python, the env, `uv.lock`, dependency groups and running things. **hatchling** is the build
   backend. **hatch** only bumps the version in `src/credsim/__about__.py`; define no hatch environments.
 - **Everything lives in `pyproject.toml`**: no `setup.py`, `setup.cfg`, `requirements.txt` or `pytest.ini`.
-- **Tests:** plain pytest for code; pytest-bdd `.feature` files in `features/` for rule behaviour, analyst
-  policy, end-to-end replay and CLI workflows, with shared steps in `tests/steps/`. Feature files never
-  call a live model.
+- **Src layout, one installed package.** All code is under `src/credsim/` and is installed editable into
+  `.venv` by `uv sync`. Every import is absolute and names the installed package
+  (`from credsim.domain.models import Facility`). No relative imports (ruff `TID252`), no `sys.path`
+  edits, no running modules by file path. The architecture feature checks both.
+- **Tests live next to the code they test.** For a package `src/credsim/<pkg>/` (nested ones count,
+  such as `adapters/news/`):
+  - plain pytest: `<pkg>/tests/test_*.py`
+  - pytest-bdd: `<pkg>/tests/bdd/test_*.py`, with `<pkg>/tests/bdd/features/*.feature` and
+    `<pkg>/tests/bdd/steps/*_steps.py` beside them (a test module binds its features with
+    `scenarios("features/<name>.feature")`, relative to itself, and star-imports the step modules it uses)
+  - every `tests/`, `bdd/` and `steps/` folder is a package (`__init__.py`), so test modules have full
+    names such as `credsim.domain.tests.bdd.test_rules`
+  - shared support that no one package owns (fakes, builders, `common_steps`, paths, and features that span
+    packages: architecture, settings, run, cli) lives in `src/credsim/tests/`. A package's steps may be
+    imported by tests of packages that depend on it (the analyst tests reuse the generator's steps).
+  - pytest finds all of it from `testpaths = ["src"]`; add a test file and it runs, with no registration.
+  - Tests are left out of the wheel and the sdist (hatch `exclude`), and the layering scans skip them.
+  - Feature files never call a live model.
+- **Ruff and ty check first-party code only** (`src/`). Third-party code is resolved from `.venv`, never
+  checked.
 
 ## Architecture rules (these are the point of the project)
 
@@ -67,15 +85,15 @@ Never commit a key, even a revoked one: history is scanned too. Add a true false
 2. **Only the composition root picks adapters.** `src/credsim/app.py`, driven by `Settings`, is the one
    place that imports from `src/credsim/adapters/`. Graph nodes, the CLI, the dashboard and the evals
    depend on `ports.py` and `domain/` only. No DI framework: constructor injection and plain functions.
-3. **Every Protocol has an in-memory fake in `tests/fakes.py`, and every adapter ships with a test.**
-   The whole pipeline must run in unit tests with no network and no API key. For LLMs use LangChain's
-   fake chat models; for logs use `structlog.testing.capture_logs`.
+3. **Every Protocol has an in-memory fake in `src/credsim/tests/fakes.py`, and every adapter ships with a
+   test** in its own `tests/` folder. The whole pipeline must run in unit tests with no network and no API
+   key. For the LLM use `FakeLlmClient` (scripted with real `LlmResponse` objects); only the LangChain
+   adapter's own test needs a fake chat model. For logs use `structlog.testing.capture_logs`.
 4. **Nothing outside `src/credsim/agents/` imports LangGraph.** `LangGraphAnalyst`
    (`adapters/analysts/langgraph_analyst.py`) calls `agents.analyst_graph.build_analyst_graph(deps)` and
    keeps the result behind `CreditAnalyst`; it does not import `langgraph` itself. Graph nodes live in
    `agents/nodes/`, one module each; the LLM extractor (`LlmEventExtractor`) is in `agents/nodes/extract.py`. The CLI, dashboard and evals only see
-   `CreditAnalyst`. (LangChain core types such as `BaseChatModel` are allowed outside `agents/`: they are
-   the LLM seam, §5 "Rules of the road".)
+   `CreditAnalyst`. (LangChain and the Anthropic SDK are imported only in `adapters/llm/` and `app.py`.)
 5. **Deterministic parts stay plain Python:** portfolio and exposure math, the news generator, the rules
    engine (`RuleBook`), entity graph expansion, aggregation arithmetic, validation, the eval harness. No
    LLM calls and no LangGraph in them.
@@ -84,24 +102,31 @@ Never commit a key, even a revoked one: history is scanned too. Add a true false
      generator's `CreditEvent`s. It sees `NewsItem` text plus book data from tools, nothing else.
    - The generator and ground-truth code never import `agents/`, an analyst, or a chat model.
    - Never change a rule, a status weight or a seed attribute to make an end-to-end eval pass. Rules are
-     judged by their table-driven tests, their `features/rules/` scenarios and the hand-labelled rules set
+     judged by their table-driven tests, their `domain/tests/bdd/features/rules/` scenarios and the hand-labelled rules set
      (`evals/datasets/rules_handlabelled_v1.yaml`). If the analyst and ground truth
      disagree, report it; don't "fix" whichever side is easier.
    - Never write or edit the expected answers in the hand-labelled rules set. Draft a scenario if asked,
      mark it unreviewed, and leave the label to a person.
-7. **LLM-calling adapters take a `BaseChatModel` in their constructor** and never build one themselves.
-   That is how replay swaps in `ReplayChatModel` (§11.3). The same goes for anything else that does I/O:
-   inject it, so replay and tests can replace it.
+7. **The LLM sits behind the `LlmClient` Protocol** (`ports.py`: `complete(LlmRequest) -> LlmResponse`).
+   Analysts take an `LlmClient` in their constructor and never build one. The request and response types
+   are the frozen dataclasses in `src/credsim/contracts/` (the Anthropic Messages shape, with fixtures), so
+   tests and replay hand over real-looking objects with no connection. One adapter,
+   `adapters/llm/langchain_client.py`, wraps a LangChain `BaseChatModel`; `app.py` builds it. The same goes
+   for anything else that does I/O: inject it, so replay and tests can replace it. All live request and
+   response contracts live in `src/credsim/contracts/` (read its README first).
 8. **Simulated news stays labelled** (§4.6): `is_simulated=True`, `source="SimWire"`, `[SIMULATED]` on
    every displayed or exported headline, and no real individuals named in generated text.
 
 Import checks (each must print nothing):
 
+These skip every `tests/` folder (`-g '!**/tests/**'`): test code may import across layers. The
+architecture feature (`src/credsim/tests/bdd/features/architecture.feature`) is the full, enforced version.
+
 ```bash
-rg -l '^\s*(from|import)\s+langgraph' src/credsim | rg -v '^src/credsim/agents/'
-rg -l 'credsim\.adapters|from \.+adapters' src/credsim | rg -v '^src/credsim/(app\.py|adapters/)'
-rg -l 'GroundTruth|LabeledNewsSource|ground_truth' src/credsim/agents src/credsim/adapters/analysts
-rg -lP '^\s*(from|import)\s+credsim\.(?!domain\b)' src/credsim/domain   # domain imports only domain
+rg -l -g '!**/tests/**' '^\s*(from|import)\s+langgraph' src/credsim | rg -v '^src/credsim/agents/'
+rg -l -g '!**/tests/**' 'credsim\.adapters' src/credsim | rg -v '^src/credsim/(app\.py|adapters/)'
+rg -l -g '!**/tests/**' 'GroundTruth|LabeledNewsSource|ground_truth' src/credsim/agents src/credsim/adapters/analysts
+rg -lP -g '!**/tests/**' '^\s*(from|import)\s+credsim\.(?!domain\b)' src/credsim/domain   # domain imports only domain
 ```
 
 ## Errors and logging (§10)
@@ -149,7 +174,7 @@ Unsetting the key proves the point: a strict replay that tries a live call fails
 - Never run `--live`, `--record`, `credsim eval` without `--from-run`, or `--paraphrase` without being
   asked: they call the paid API.
 - Rule cards: `uv run credsim rules cards` regenerates `docs/rule_cards.md` from the rule registry and
-  `features/rules/*.feature`. Run it after changing a rule or its scenarios; CI will fail on a stale file.
+  `src/credsim/domain/tests/bdd/features/rules/*.feature`. Run it after changing a rule or its scenarios; CI will fail on a stale file.
 - Span-based eval checks (`HasMatchingSpan`) need the Logfire SDK configured, but not a Logfire account.
   Locally, configure it so nothing is sent (`send_to_logfire=False`); `NoopTelemetry` skips those checks.
 
@@ -178,5 +203,5 @@ If the server isn't connected, carry on without it.
 ## Style
 
 Python 3.12, Pydantic v2 models, `typing.Protocol` (add `@runtime_checkable` only where code uses
-`isinstance`), full type hints (pyright strict), ruff for lint and format. Keep functions small and pure
+`isinstance`), full type hints (ty, every rule an error; annotate public functions and tests yourself, ty does not require it), ruff for lint and format. Keep functions small and pure
 where the domain allows. Config values such as status weights and thresholds live in `credsim.toml`, read through `Settings`, not code.

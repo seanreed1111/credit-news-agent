@@ -76,10 +76,10 @@ def tariff(event: CreditEvent, obligor: ObligorContext) -> RuleOutcome:
 
 ### 4. Rule tests and rule card
 
-- `tests/unit/rules/test_<type>.py`: table-driven, one row per branch of the rule, including each
+- `src/credsim/domain/tests/test_rules_<type>.py`: table-driven, one row per branch of the rule, including each
   opposite-direction case, each `needs_judgement` path, and each status (`cancelled` reverses).
-- A `features/rules/<type>.feature` Scenario Outline a credit person can read, with an `Examples:` row per
-  case (steps shared from `tests/steps/`). It must never call a live model.
+- A `src/credsim/domain/tests/bdd/features/rules/<type>.feature` Scenario Outline a credit person can read, with an `Examples:` row per
+  case (steps in `domain/tests/bdd/steps/`). It must never call a live model.
 - Regenerate the rule cards: `uv run credsim rules cards` rewrites `docs/rule_cards.md` from the registry
   and the feature scenarios. Commit it; CI fails on a stale file.
 
@@ -118,7 +118,7 @@ costs money: leave it to the developer unless they asked you to do it.
 
 ## Checks that prove nothing was missed
 
-Add (once) and keep green a completeness test, `tests/unit/test_taxonomy_complete.py`. Adapt the
+Add (once) and keep green a completeness test, `src/credsim/domain/tests/test_taxonomy_complete.py`. Adapt the
 registry names to whatever `domain/taxonomy.py`, `domain/rules/` and `templates.py` actually export:
 
 ```python
@@ -144,11 +144,11 @@ def test_every_type_has_a_distribution() -> None:
     assert TYPES - set(simulated.DISTRIBUTIONS) == set()
 
 def test_every_type_has_rule_tests() -> None:
-    tested = {p.stem.removeprefix("test_") for p in Path("tests/unit/rules").glob("test_*.py")}
+    tested = {p.stem.removeprefix("test_rules_") for p in Path("src/credsim/domain/tests").glob("test_rules_*.py")}
     assert TYPES - tested == set()
 
 def test_every_type_has_a_rule_feature() -> None:
-    featured = {p.stem for p in Path("features/rules").glob("*.feature")}
+    featured = {p.stem for p in Path("src/credsim/domain/tests/bdd/features/rules").glob("*.feature")}
     assert TYPES - featured == set()
 
 def test_every_type_is_in_appendix_c() -> None:
@@ -161,10 +161,10 @@ def test_every_type_is_in_appendix_c() -> None:
 Then run:
 
 ```bash
-uv run pytest tests/unit/test_taxonomy_complete.py tests/unit/rules features/rules -x
+uv run pytest src/credsim/domain -x
 uv run credsim rules cards && git diff --exit-code docs/rule_cards.md   # cards up to date
 uv run pytest -k "round_trip or generator"      # render/extract round trip, seeded generation
-uv run pyright && uv run ruff check .
+uv run ty check && uv run ruff check .
 uv run credsim generate --n 50 --seed 42 --out /tmp/check.jsonl   # template mode: no API calls
 rg -c '"type": ?"<new_type>"' /tmp/check.jsonl                   # the new type actually gets generated
 ```
