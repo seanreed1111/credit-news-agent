@@ -1,0 +1,56 @@
+{
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 2048,
+  "system": "You are a credit analyst.",
+  "messages": [
+    {
+      "role": "user",
+      "content": "[SIMULATED] Apple to buy back $20bn of its shares."
+    }
+  ],
+  "tools": [
+    {
+      "name": "record_assessment",
+      "description": "Record the assessment for each candidate borrower.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "impacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "obligor_id": {
+                  "type": "string"
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "positive",
+                    "negative",
+                    "neutral"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "obligor_id",
+                "direction",
+                "reason"
+              ]
+            }
+          }
+        },
+        "required": [
+          "impacts"
+        ]
+      }
+    }
+  ],
+  "tool_choice": {
+    "type": "tool",
+    "name": "record_assessment"
+  }
+}

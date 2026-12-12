@@ -1,0 +1,27 @@
+# The six countries of the v0 book. Real countries; the currency is the one the book treats as local.
+# Aliases are other spellings a news item might use. "U.S." and "US" are left out on purpose: "the U.S.
+# dollar" in an FX story must not link every company that operates in the United States.
+- iso3: BRA
+  name: Brazil
+  currency: BRL
+  aliases: [Brasil]
+- iso3: BEL
+  name: Belgium
+  currency: EUR
+  aliases: []
+- iso3: JPN
+  name: Japan
+  currency: JPY
+  aliases: []
+- iso3: USA
+  name: United States
+  currency: USD
+  aliases: [USA]
+- iso3: DEU
+  name: Germany
+  currency: EUR
+  aliases: [Deutschland]
+- iso3: GBR
+  name: United Kingdom
+  currency: GBP
+  aliases: [UK, Britain, Great Britain]

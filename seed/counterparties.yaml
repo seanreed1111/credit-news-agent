@@ -1,0 +1,81 @@
+# The six borrowers of the v0 book. The companies are real. Everything about the bank's relationship with
+# them is SIMULATED, and so are the currency mixes and ratings below: they are the book's view, set so
+# that each news scenario has a company it helps and (for the currency fall) one it hurts. The analyst is
+# told the book is the source of truth, even where it differs from the real company.
+#
+# Each mix is a share per currency and adds up to 1. `operations` lists the countries where the company
+# has operations (its home country included) with their share of group revenue. Keep it that way: a
+# named country links every company domiciled or operating there (domain/linking.py), and the currency
+# rule treats a company with operations in a country as exposed to its currency.
+- id: vale
+  name: Vale
+  aliases: [Vale, Vale S.A., VALE]
+  domicile: BRA
+  operations:
+    - {country: BRA, revenue_share: 0.60}
+  # An exporter: dollar revenue, mostly Brazilian costs. Helped when the real falls.
+  revenue_currency_mix: {USD: 0.85, BRL: 0.10, EUR: 0.05}
+  cost_currency_mix: {BRL: 0.65, USD: 0.30, EUR: 0.05}
+  debt_currency_mix: {USD: 0.85, BRL: 0.10, EUR: 0.05}
+  internal_rating: 4
+
+- id: ab_inbev
+  name: AB InBev
+  aliases: [AB InBev, Anheuser-Busch InBev, BUD]
+  domicile: BEL
+  operations:
+    - {country: BEL, revenue_share: 0.10}
+    - {country: BRA, revenue_share: 0.25}
+  # A quarter of revenue in reais against dollar and euro debt. Hurt when the real falls.
+  revenue_currency_mix: {USD: 0.40, BRL: 0.25, EUR: 0.35}
+  cost_currency_mix: {USD: 0.35, EUR: 0.40, BRL: 0.25}
+  debt_currency_mix: {USD: 0.55, EUR: 0.45}
+  internal_rating: 4
+
+- id: toyota
+  name: Toyota
+  aliases: [Toyota, Toyota Motor, TM]
+  domicile: JPN
+  operations:
+    - {country: JPN, revenue_share: 0.30}
+  # Large dollar revenue, yen costs. Helped when the yen falls.
+  revenue_currency_mix: {USD: 0.55, JPY: 0.15, EUR: 0.30}
+  cost_currency_mix: {JPY: 0.60, USD: 0.25, EUR: 0.15}
+  debt_currency_mix: {JPY: 0.55, USD: 0.45}
+  internal_rating: 3
+
+- id: apple
+  name: Apple
+  aliases: [Apple, Apple Inc., AAPL]
+  domicile: USA
+  operations:
+    - {country: USA, revenue_share: 0.40}
+  # The buyback scenarios, cash-funded and debt-funded.
+  revenue_currency_mix: {USD: 0.60, EUR: 0.40}
+  cost_currency_mix: {USD: 0.70, EUR: 0.30}
+  debt_currency_mix: {USD: 0.90, EUR: 0.10}
+  internal_rating: 2
+
+- id: siemens
+  name: Siemens
+  aliases: [Siemens, Siemens AG, SIE]
+  domicile: DEU
+  operations:
+    - {country: DEU, revenue_share: 0.25}
+  # The debt-funded acquisition scenario.
+  revenue_currency_mix: {EUR: 0.55, USD: 0.45}
+  cost_currency_mix: {EUR: 0.70, USD: 0.30}
+  debt_currency_mix: {EUR: 0.80, USD: 0.20}
+  internal_rating: 3
+
+- id: shell
+  name: Shell
+  aliases: [Shell, Shell plc, SHEL]
+  domicile: GBR
+  operations:
+    - {country: GBR, revenue_share: 0.15}
+  # The asset sale that pays down debt.
+  revenue_currency_mix: {USD: 0.75, EUR: 0.15, GBP: 0.10}
+  cost_currency_mix: {USD: 0.60, GBP: 0.25, EUR: 0.15}
+  debt_currency_mix: {USD: 0.80, EUR: 0.10, GBP: 0.10}
+  internal_rating: 3

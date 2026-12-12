@@ -10,23 +10,56 @@ dynamic = ["version"]
 description = "Simulated corporate credit desk: a LangGraph analyst rates news as positive, negative or neutral for a loan book."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "langchain-anthropic>=1.9.1",
+    "langchain-core>=1.9.4",
+    "langgraph>=1.3.3",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.4",
+    "structlog>=26.1.0",
+]
+
+[project.scripts]
+credsim = "credsim.cli:main"
 
 [tool.hatch.version]
 path = "src/credsim/__about__.py"
 
+# Tests live beside the code they test (src/credsim/**/tests), so they are part of the source tree but
+# not of the product: leave them out of the wheel and the sdist. Editable installs still see them.
 [tool.hatch.build.targets.wheel]
 packages = ["src/credsim"]
+exclude = ["**/tests"]
 
+# The sdist is an allow-list: only what building the wheel needs. Without it hatch ships everything git
+# does not ignore (issue tracker state, editor and agent settings, workflows, docs).
+[tool.hatch.build.targets.sdist]
+include = ["/src/credsim", "/pyproject.toml", "/README.md", "/uv.lock"]
+exclude = ["**/tests"]
+
+# uv installs the project itself, editable, into .venv on `uv sync`; every import is then `from credsim...`.
+[tool.uv]
+package = true
+
+# Ruff and ty look at first-party code only: src/. Nothing in .venv, build output or generated files.
 [tool.ruff]
 target-version = "py312"
-# Code blocks in the Markdown spec and skills are sketches, not source; keep Ruff to real Python files.
-extend-exclude = ["*.md"]
+src = ["src"]
+include = ["pyproject.toml", "src/**/*.py"]
+extend-exclude = ["*.md"]   # code blocks in the Markdown spec and skills are sketches, not source
 
 [tool.ruff.lint]
-extend-select = ["TID251"]
+extend-select = ["I", "B", "UP", "TID251", "TID252"]
 
-# pydantic-settings is the only source of config (§12.1): no direct environment reads elsewhere.
+# Imports are absolute and come from the installed package: `from credsim.domain.models import X`.
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.isort]
+known-first-party = ["credsim"]
+
+# pydantic-settings is the only source of config (docs/future-work/intent.md section 12.1).
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "os.environ".msg = "Read config through credsim.settings.Settings (pydantic-settings), not os.environ."
 "os.getenv".msg = "Read config through credsim.settings.Settings (pydantic-settings), not os.getenv."
@@ -35,19 +68,62 @@ extend-select = ["TID251"]
 "src/credsim/settings.py" = ["TID251"]
 "src/credsim/app.py" = ["TID251"]
 
-[tool.pyright]
-typeCheckingMode = "strict"
-pythonVersion = "3.12"
-include = ["src", "tests"]
+# ty, as strict as it goes: every rule is an error. First-party code only (src/); third-party
+# packages are resolved from .venv but never checked.
+[tool.ty.environment]
+root = ["src"]
 
+[tool.ty.src]
+include = ["src"]
+
+[tool.ty.rules]
+all = "error"
+
+[tool.ty.analysis]
+respect-type-ignore-comments = false   # only `# ty: ignore[rule]` silences ty
+strict-equality-semantics = true
+strict-generic-narrowing = true
+return-type-inference = "always"
+
+[tool.ty.terminal]
+error-on-warning = true
+
+# Tests are auto-discovered under src/: plain pytest in <pkg>/tests, pytest-bdd in <pkg>/tests/bdd with
+# its features/ and steps/ beside it. Every tests folder is a package, so modules import by full name.
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-bdd_features_base_dir = "features/"
-addopts = ["--strict-markers"]
+testpaths = ["src"]
+python_files = ["test_*.py"]
+# --continue-on-collection-errors: while v0 is built red-to-green, one missing module must not hide the
+# other features. A collection error still fails the run.
+# -p credsim.tests.live_gate skips `live` tests unless -m names live (addopts "-m" would be replaced by
+# any other -m on the command line).
+addopts = ["--strict-markers", "--continue-on-collection-errors", "-p", "credsim.tests.live_gate"]
 markers = [
     "bdd: pytest-bdd behaviour specs",
+    "architecture: import and layering rules (CLAUDE.md import checks)",
+    "contracts: live request/response contracts",
+    "exposure: exposure at default",
+    "rules: ground-truth rules",
+    "aggregate: overall label arithmetic",
+    "book: seed book and portfolio repository",
+    "linking: alias and country linking",
+    "generator: simulated news and ground truth",
+    "analyst: analysts behind the CreditAnalyst Protocol",
+    "llm_client: the LlmClient seam",
+    "storage: assessment store",
+    "settings: pydantic-settings configuration",
+    "cli: the credsim command and run loop",
     "unit: plain unit tests",
     "graph: analyst graph tests",
     "slow: slow tests",
-    "live: needs the network or a live model; not in the default run",
+    "live: needs the network or a live model; skipped unless -m live",
+]
+
+[dependency-groups]
+dev = [
+    "anthropic>=2.20.0",
+    "pytest>=9.2.0",
+    "pytest-bdd>=9.0.1",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
 ]

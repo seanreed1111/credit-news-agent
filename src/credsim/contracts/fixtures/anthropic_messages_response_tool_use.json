@@ -1,0 +1,21 @@
+{
+  "id": "msg_01FixtureToolUse0000000000",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-5-5",
+  "content": [
+    {
+      "type": "tool_use",
+      "id": "toolu_01FixtureToolUse00000000",
+      "name": "record_assessment",
+      "input": {
+        "impacts": [
+          {"obligor_id": "apple", "direction": "negative", "reason": "New bond debt raises leverage."}
+        ]
+      }
+    }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 412, "output_tokens": 58}
+}

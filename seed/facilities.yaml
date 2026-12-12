@@ -1,0 +1,16 @@
+# About ten SIMULATED credit facilities: the bank's own share only, in USD millions whatever the
+# `currency` says (v0 does no currency conversion). Products are the core corporate lending family
+# (docs/intent.md section 4.1); every v0 product appears at least once. EAD = drawn + CCF x undrawn.
+#
+# Sizing keeps the real's fall net negative: AB InBev EAD 296 against Vale EAD 202.
+- {id: fac-vale-term, obligor_id: vale, product: term_loan, currency: USD, committed: 150, drawn: 150}
+- {id: fac-vale-rcf, obligor_id: vale, product: revolver, currency: USD, committed: 100, drawn: 20}
+- {id: fac-abi-syn, obligor_id: ab_inbev, product: syndicated_participation, currency: USD, committed: 200, drawn: 200}
+- {id: fac-abi-rcf, obligor_id: ab_inbev, product: revolver, currency: EUR, committed: 150, drawn: 60}
+- {id: fac-toyota-term, obligor_id: toyota, product: term_loan, currency: USD, committed: 120, drawn: 120}
+- {id: fac-toyota-od, obligor_id: toyota, product: overdraft, currency: USD, committed: 50, drawn: 10}
+- {id: fac-apple-rcf, obligor_id: apple, product: revolver, currency: USD, committed: 200, drawn: 50}
+- {id: fac-apple-ddtl, obligor_id: apple, product: delayed_draw_term_loan, currency: USD, committed: 100, drawn: 30}
+- {id: fac-siemens-bridge, obligor_id: siemens, product: bridge_loan, currency: EUR, committed: 300, drawn: 0}
+- {id: fac-siemens-term, obligor_id: siemens, product: term_loan, currency: EUR, committed: 100, drawn: 100}
+- {id: fac-shell-term, obligor_id: shell, product: term_loan, currency: USD, committed: 250, drawn: 250}
