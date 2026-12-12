@@ -1069,7 +1069,7 @@ Extracted event: `macro_markets / fx_move`, status `completed`, `{currency: BRL,
 
 - Does Langfuse render the LangSmith OTel bridge's LangGraph spans well, or does `LangfuseTelemetry` need Langfuse's own `CallbackHandler`? Same one-day spike as below.
 - Do LangGraph's spans (via the LangSmith OTel bridge) show up in Pydantic Evals' span tree for `HasMatchingSpan`? The docs say evals capture all OpenTelemetry spans during a case, but don't name LangGraph. A one-day spike with `DebugSpans` settles it; the fallback is trajectory checks against recordings instead of spans.
-- Which Appendix A products go into v0? The catalogue gives each one's exposure mechanics and a rough modelling effort.
+- Which Appendix A products go into v0? The catalogue gives each one's exposure mechanics and a rough modelling effort. **Decided 2026-12-12:** core corporate lending (A.1) only; the v0 subset is in [`docs/intent.md`](../intent.md) §4.1.
 - Which families and types go into v0? Appendix C lists about 60; the success criteria ask for 15+ across 8 families.
 - Should rules see the **lender's own facilities** (seniority, currency, derivative direction) in v0, or only the borrower's profile? Facility-aware rules are more realistic (secured refinancing hurts unsecured lenders) but need more seed data.
 - Status weights (rumour 0.25 … completed 1.0) are a starting guess. Worth checking against how a credit officer would actually react.

@@ -4,7 +4,7 @@
 > simulated news item with a hidden correct answer, and an LLM analyst that says whether the item is
 > **positive, negative or neutral for the lender** and why, printed next to the right answer.
 
-Status: v0 spec · Owner: Sean · Last updated: 2026-12-12
+Status: v0 spec · Owner: Sean · Last updated: 2026-12-12 (products decided)
 Full design for later versions: [`docs/future-work/intent.md`](future-work/intent.md) (referred to below as
 "the full spec", with its section numbers).
 
@@ -63,7 +63,8 @@ wrong and the analyst doesn't.
 
 **In v0**
 
-1. A seeded book: 6 real companies, 6 countries, about 9 simulated facilities, in YAML.
+1. A seeded book: 6 real companies, 6 countries, about 10 simulated facilities, in YAML. Products are
+   core corporate lending only (§4.1).
 2. A simulated news source: 5 event scenarios plus irrelevant noise, structured event first, rendered
    from templates, each item carrying a hidden ground truth computed by a few plain-Python rules.
 3. A LangGraph analyst with three nodes: find the exposed borrowers from the text and the book, one LLM
@@ -75,7 +76,8 @@ wrong and the analyst doesn't.
    pytest with a fake chat model, so tests and CI need no API key.
 
 **Not in v0** (each is in the full spec; §13 maps them): real news, the full event taxonomy, rules-first
-analysis, severity, status and certainty weights, sovereign lending, derivatives, the product catalogue,
+analysis, severity, status and certainty weights, sovereign lending, derivatives, every product family
+beyond core lending,
 the linkage graph beyond country links, record and replay, Logfire and Langfuse tracing, Pydantic Evals,
 pytest-bdd, the error taxonomy, the dashboard and the chat graph.
 
@@ -128,8 +130,8 @@ Counterparty   id, name, aliases (names, tickers), domicile (iso3),
                operations [{country, revenue_share}],
                revenue_currency_mix, cost_currency_mix, debt_currency_mix,
                internal_rating 1..10
-Facility       id, obligor_id, product: term_loan | revolver, currency, committed, drawn
-               EAD = drawn + CCF × (committed − drawn)    # CCF: 1.0 term loan, 0.75 revolver (config)
+Facility       id, obligor_id, product (§4.1), currency, committed, drawn   # amounts are the bank's own share
+               EAD = drawn + CCF × (committed − drawn)    # CCF from §4.1, set in config
 ```
 
 | Counterparty | Domicile | What the scenarios need from it (book data, simulated) |
@@ -142,8 +144,36 @@ Facility       id, obligor_id, product: term_loan | revolver, currency, committe
 | Shell | GBR | Asset sale to pay down debt |
 
 Countries: Brazil, Belgium, Japan, United States, Germany, United Kingdom. One or two facilities per
-company, about nine in all. Set AB InBev's Brazil-linked EAD above Vale's so the BRL item nets negative
-overall, as in §5.4.
+company, about ten in all, with every v0 product used at least once (Siemens' acquisition fits the bridge
+loan). Set AB InBev's EAD above Vale's so the BRL item nets negative overall, as in §5.4.
+
+### 4.1 Products: core corporate lending only
+
+**Decided (Sean, 2026-12-12):** v0 uses only the core corporate lending family, full spec Appendix A.1. No
+specialised lending, trade finance, sovereign, cash management, capital markets or derivatives.
+
+Within that family, v0 takes the products whose exposure is just `drawn + CCF × undrawn`, so the book
+needs no new fields beyond `product`. The others in A.1 each need a mechanic of their own, and the news
+events that would move them aren't in v0 either.
+
+| Product (`product` value) | In v0 | CCF on undrawn | Note |
+|---|---|---|---|
+| Bilateral term loan (`term_loan`) | Yes | 40% | Usually fully drawn, so the CCF rarely matters |
+| Revolving credit facility (`revolver`) | Yes | 40% | The undrawn part is real exposure: clients draw when stressed |
+| Syndicated loan, participant share (`syndicated_participation`) | Yes | 40% | Amounts are the bank's share only |
+| Delayed-draw term loan (`delayed_draw_term_loan`) | Yes | 40% | Undrawn until drawn, then funded |
+| Bridge loan (`bridge_loan`) | Yes | 40% | Full commitment until the bond or equity takeout |
+| Overdraft / uncommitted line (`overdraft`) | Yes | 10% | The bank can cancel the undrawn part at any time |
+| CP backstop, swingline | Later | | Need stress-draw behaviour when CP markets shut |
+| Syndicated loan, arranger / underwriter | Later | | Needs the underwrite and the sell-down to a target hold |
+| Acquisition / leveraged finance (TLA, TLB) | Later | | Needs covenants and pro-forma leverage |
+| Sustainability-linked loan | Later | | Same exposure as a term loan; ESG news events aren't in v0 |
+| Asset-based lending, reserve-based lending | Later | | Need a borrowing base that moves with collateral or oil prices |
+| Holdco / share-backed loan | Later | | Needs a collateral value that moves with the share price |
+
+The CCFs are the Basel III standardised values the full spec uses (Appendix A.0, BCBS CRE20.95 to
+CRE20.100): 40% for commitments, 10% for commitments the bank can cancel unconditionally. They live in
+config, not code.
 
 ## 5. Simulated news and ground truth
 
@@ -304,7 +334,7 @@ Overall direction: 9/10 correct · per borrower: 12/13 correct · analyst=langgr
 **Config** (pydantic-settings, the only source, full spec §12.1 trimmed): one `Settings` model in
 `settings.py`, `CREDSIM_` prefix. Fields: `n` (10), `seed` (42), `analyst` (`langgraph` | `keyword`),
 `model` (`claude-sonnet-5-5`), `book_dir` (`seed/`), `runs_dir` (`runs/`), `log_file`
-(`logs/credsim.jsonl`), `revolver_ccf` (0.75), `neutral_band` (0.10), and `anthropic_api_key` as a
+(`logs/credsim.jsonl`), `ccf_committed` (0.40), `ccf_cancellable` (0.10), `neutral_band` (0.10), and `anthropic_api_key` as a
 `SecretStr` read from `ANTHROPIC_API_KEY`. Precedence: CLI flags, then environment, then `.env`, then
 defaults. No `credsim.toml` in v0. The existing ruff `TID251` rule already bans `os.environ` outside
 `settings.py` and `app.py`.
@@ -421,7 +451,7 @@ the golden set and Pydantic Evals, then the fuller taxonomy with rules-first mod
 | Deferred | Full spec |
 |---|---|
 | ~30 companies, ~12 countries, sovereign lending, 50+ facilities, limits | §3 |
-| Product catalogue, derivatives and their exposure fields | Appendix A |
+| The rest of core lending (§4.1 "Later" rows) and the other product families, derivatives included | Appendix A |
 | Supplier, customer, competitor and parent links (`EntityGraph`) | §3.6 |
 | Full event taxonomy: 7 channels, 12 families, ~60 types, ISDA and rating-agency anchors | §4.3, Appendix C |
 | Status and certainty weights, severity 1 to 5, channel effects with PD/LGD/EAD | §4.3.4, §7.1 |
@@ -436,4 +466,4 @@ the golden set and Pydantic Evals, then the fuller taxonomy with rules-first mod
 | Recording, strict replay, the demo recording, fork and diff | §11.2 to §11.4 |
 | `credsim.toml`, `credsim config show`, the full `Settings` tree | §12.1 |
 | pytest-bdd features | §12.3 |
-| Open questions (v0 products and types, facility-aware rules, a fourth "mixed" label, RSS feeds) | §16 |
+| Open questions (v0 event types, facility-aware rules, a fourth "mixed" label, RSS feeds) | §16 |
