@@ -8,8 +8,42 @@ credsim is a simulated corporate credit desk. A made-up lender holds a book of l
 
 **Why the line numbers are right.** This file is generated. Its source, `ARCHITECTURE.src.md`, names each reference by a piece of text on the line rather than by a number, and `build_architecture.py` finds the current line for each one; CI fails when this file is out of date. [The last section](#13-keeping-this-document-accurate) explains how to edit it.
 
+## Technologies used
+
+Runtime dependencies are declared in {{pyproject.toml|dependencies = [}}; the toolchain sits in the `dev` group. Python 3.12 or newer.
+
+**LLM stack**
+
+| Package | What credsim uses it for | Where |
+|---|---|---|
+| `langgraph` | Builds the analyst as a small state graph: three nodes and one conditional edge | Only `agents/` ({{src/credsim/agents/analyst_graph.py|def build_analyst_graph}}) |
+| `langchain-anthropic` | `ChatAnthropic`, the live chat model, imported lazily so a keyword run never loads it | Only `app.py` ({{src/credsim/app.py|ChatAnthropic|1}}) |
+| `langchain-core` | The `BaseChatModel` interface, `bind_tools` with a forced tool choice, and message types | Only `adapters/llm/` |
+| Anthropic Messages API | The wire shape that `contracts/llm.py` copies as frozen dataclasses; reached through LangChain, not called directly | `contracts/` |
+
+**Application components**
+
+| Package | What credsim uses it for |
+|---|---|
+| `pydantic` v2 | Frozen, validated models for the book, events, answers and assessments, and the event taxonomy |
+| `pydantic-settings` | The only source of config, and the `credsim` CLI itself through `CliApp` |
+| `pyyaml` | Loads the seed book from `seed/*.yaml` |
+| `structlog` | JSON-lines logging with `run_id` and `item_id` bound through `contextvars` |
+| `typing.Protocol` (stdlib) | Every seam in `ports.py` |
+
+**Build and quality tools (dev only)**
+
+| Tool | Role |
+|---|---|
+| `uv` and `hatchling` | Environment, lock file and build backend |
+| `pytest` and `pytest-bdd` | Unit tests and Gherkin behaviour specs, including the layering scans |
+| `ruff` and `ty` | Lint and format; type checking with every rule an error |
+
+The LLM packages are deliberately confined to a few modules, and the architecture feature enforces it ([section 11](#11-invariants-and-rules-the-code-doesnt-show), rules 3 and 4). Everything else, including all of `domain/`, is plain Python.
+
 ## Contents
 
+- [Technologies used](#technologies-used)
 1. [The big picture](#1-the-big-picture)
 2. [Where things live](#2-where-things-live)
 3. [Building blocks and their boundaries](#3-building-blocks-and-their-boundaries)
