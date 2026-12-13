@@ -88,6 +88,8 @@ keyword baseline has not been checked in; it costs money, so it is left to the d
 
 - [`docs/running-locally.md`](docs/running-locally.md): how to start the dashboard and the CLI for a
   local demo.
+- [`docs/deployment-plan.md`](docs/deployment-plan.md): the plan for a free public demo on Streamlit
+  Community Cloud (not deployed yet), with no API key on the server.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how the code is put together.
 - [`docs/intent.md`](docs/intent.md): the v0 intent, the smallest end-to-end version.
 - [`docs/future-work/intent.md`](docs/future-work/intent.md): the full design for later versions,
