@@ -56,6 +56,11 @@ and it costs money:
 ANTHROPIC_API_KEY=... uv run credsim run --n 10 --seed 42
 ```
 
+To show that same flow with no key and no cost, `--analyst fake` swaps the model for fixed rules of
+thumb (`src/credsim/adapters/llm/fake_model.py`). Every reason it gives starts with `[fake model]`, and
+its score on simulated news says nothing about an LLM; see
+[docs/running-locally.md](docs/running-locally.md#which-analyst-to-demo).
+
 The same seed gives the same news. Each run also writes `runs/<run_id>/assessments.jsonl` (the path is
 printed on stderr) and JSON logs to `logs/credsim.jsonl`. Exit codes: 0 on success, 1 if some items
 failed, 2 for a usage or configuration error. Settings come from flags, `CREDSIM_*` environment

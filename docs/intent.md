@@ -351,6 +351,12 @@ score), and the book. It runs in the same process and calls `app.simulate`, `app
 `app.book_view`; it imports no adapter. Streamlit is the optional `ui` extra, pulled in by the `dev`
 group. [`running-locally.md`](running-locally.md) is the how-to.
 
+**Fake model** (added after v0, 2026-12-13): `--analyst fake` (or `CREDSIM_ANALYST=fake`, or the
+dashboard's "LLM analyst, FAKE model") runs the LangGraph analyst with `adapters/llm/fake_model.py`
+answering the forced tool call from the prompt text with fixed rules of thumb. It needs no key, costs
+nothing, is deterministic, and labels every reason `[fake model]`. It exists to demo the flow; its score
+on simulated news says nothing about an LLM.
+
 **Logs:** structlog, configured once in `app.py`. JSON lines to `logs/credsim.jsonl`; `run_id`,
 `item_id` and `analyst` bound with `structlog.contextvars`. INFO `run_started`, `item_assessed`
 (one-line outcome) and `run_finished` (counts); WARNING for dropped or missing ids; ERROR when an item
@@ -512,6 +518,8 @@ code and tests. Change one here and in the code together.
 
 - `credsim run` exit codes: 0 all items assessed, 1 some items failed, 2 usage or configuration error
   (bad flag or value, missing `ANTHROPIC_API_KEY` for the `langgraph` analyst, unreadable book).
+- `--analyst` takes `langgraph` (default), `keyword` or `fake`. `fake` is the LangGraph analyst with a
+  rule-based `LlmClient` in place of Claude; the accuracy line shows `model=fake-model`.
 - The results file path is printed on stderr, so stdout holds only the report.
 - A pasted story in the dashboard becomes a `NewsItem` with the first non-empty line as headline, the
   rest as body, `source="Pasted"` and `is_simulated=False`. It is assessed and logged, never scored or

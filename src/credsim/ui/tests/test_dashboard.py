@@ -97,3 +97,25 @@ def test_the_llm_analyst_without_a_key_explains_what_to_do(dashboard: AppTest) -
     dashboard.button(key="run").click().run()
     assert not dashboard.exception
     assert any("ANTHROPIC_API_KEY" in e.value for e in dashboard.error)
+
+
+def test_the_fake_model_runs_without_a_key_and_says_it_is_fake(
+    dashboard: AppTest,
+) -> None:
+    dashboard.sidebar.radio(key="analyst").set_value("fake").run()
+    assert any("Fake model" in i.value for i in dashboard.sidebar.info)
+    assert not dashboard.sidebar.warning
+    dashboard.button(key="run").click().run()
+    assert not dashboard.exception
+    assert not dashboard.error
+    assert any("Fake model" in w.value for w in dashboard.warning)
+    assert {m.label: m.value for m in dashboard.metric}["Failed items"] == "0"
+    assert any("model=fake-model" in c.value for c in dashboard.caption)
+
+    dashboard.text_area(key="story").set_value(
+        "Brazil's real fell 20% against the dollar"
+    )
+    dashboard.button(key="assess").click().run()
+    assert not dashboard.exception
+    (table,) = [d for d in dashboard.dataframe if "Analyst" in d.value.columns]
+    assert all(r.startswith("[fake model]") for r in table.value["Reason"])

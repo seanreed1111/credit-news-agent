@@ -272,3 +272,55 @@ def test_the_book_view_lists_every_borrower_and_country_with_exposure(
     ab_inbev = next(c for c in book.companies if c.counterparty.id == "ab_inbev")
     assert brazil.linked_ead == vale.ead + ab_inbev.ead
     assert book.total_ead == sum(c.ead for c in book.companies)
+
+
+# --- the fake model -------------------------------------------------------------------------------
+
+
+def test_a_fake_run_needs_no_key_and_runs_the_langgraph_analyst(
+    settings: Settings,
+) -> None:
+    fake = settings.model_copy(update={"analyst": "fake"})
+    assert fake.anthropic_api_key is None
+    out = StringIO()
+    summary = app.run(fake, store=InMemoryAssessmentStore(), out=out)
+    assert summary.failed == 0
+    assert summary.analyst == "langgraph"
+    assert summary.model == app.FAKE_MODEL
+    printed = out.getvalue()
+    assert "model=fake-model" in printed
+    assert "[fake model]" in printed
+    assert "not assessed" not in printed
+
+
+def test_a_fake_run_is_the_same_every_time(settings: Settings) -> None:
+    fake = settings.model_copy(update={"analyst": "fake"})
+    first: list[app.ItemResult] = []
+    second: list[app.ItemResult] = []
+    app.simulate(fake, store=InMemoryAssessmentStore(), on_item=first.append)
+    app.simulate(fake, store=InMemoryAssessmentStore(), on_item=second.append)
+    assert [(r.overall, r.borrowers) for r in first] == [
+        (r.overall, r.borrowers) for r in second
+    ]
+    assert all(b.reason for r in first for b in r.borrowers)
+
+
+def test_a_pasted_story_with_the_fake_model_gives_reasons(settings: Settings) -> None:
+    result = app.assess_story(
+        settings.model_copy(update={"analyst": "fake"}),
+        "Brazil's real fell 20% against the dollar\nCapital left the country.",
+    )
+    calls = {b.name: b.called for b in result.borrowers}
+    assert calls == {"Vale": "positive", "AB InBev": "negative"}
+    assert all(b.reason.startswith("[fake model]") for b in result.borrowers)
+
+
+def test_model_name_follows_the_analyst(settings: Settings) -> None:
+    assert app.model_name(settings) is None
+    assert (
+        app.model_name(settings.model_copy(update={"analyst": "fake"})) == "fake-model"
+    )
+    assert (
+        app.model_name(settings.model_copy(update={"analyst": "langgraph"}))
+        == settings.model
+    )

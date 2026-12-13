@@ -34,7 +34,20 @@ class _LastRun:
     results: tuple[app.ItemResult, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class _LastStory:
+    """The last pasted story's result, with the model that made it, so a fake call stays labelled."""
+
+    result: app.ItemResult
+    model: str | None
+
+
 DIRECTION_ICON = {"positive": "🟢", "negative": "🔴", "neutral": "⚪"}
+FAKE_NOTICE = (
+    "Fake model: these calls come from fixed rules of thumb in credsim, not from an LLM. The "
+    "LangGraph analyst runs exactly as it does live, but no model is called, nothing is paid for and "
+    "the reasons are canned. Use it to show the flow, not to judge the analyst."
+)
 
 st.set_page_config(page_title="Credit desk simulator", page_icon="🏦", layout="wide")
 
@@ -56,18 +69,21 @@ def _direction(direction: str | None) -> str:
 def _sidebar(base: Settings) -> tuple[AnalystKind, str]:
     has_key = base.anthropic_api_key is not None
     st.sidebar.header("Analyst")
-    choices: list[AnalystKind] = ["keyword", "langgraph"]
+    choices: list[AnalystKind] = ["keyword", "fake", "langgraph"]
     analyst = st.sidebar.radio(
         "Who assesses the news",
         choices,
-        index=1 if has_key else 0,
+        index=choices.index("langgraph") if has_key else 0,
         format_func=lambda a: {
             "keyword": "Keyword baseline (no key, free)",
+            "fake": "LLM analyst, FAKE model (no key, free)",
             "langgraph": "LLM analyst (LangGraph, paid API)",
         }[a],
         key="analyst",
     )
     model = base.model
+    if analyst == "fake":
+        st.sidebar.info(FAKE_NOTICE)
     if analyst == "langgraph":
         model = st.sidebar.text_input("Model", value=base.model, key="model")
         if has_key:
@@ -146,7 +162,11 @@ def _run_tab(base: Settings, analyst: AnalystKind, model: str) -> None:
         "Per borrower correct", f"{summary.borrower_correct}/{summary.borrower_total}"
     )
     failed.metric("Failed items", summary.failed)
+    if summary.model == app.FAKE_MODEL:
+        st.warning(FAKE_NOTICE, icon="🧪")
     caption = f"Run {summary.run_id} · analyst={summary.analyst}"
+    if summary.model is not None:
+        caption += f" · model={summary.model}"
     if summary.results is not None:
         caption += f" · saved to {summary.results}"
     st.caption(caption)
@@ -158,8 +178,8 @@ def _story_tab(base: Settings, analyst: AnalystKind, model: str) -> None:
     st.subheader("Paste a story and see the predicted impact")
     st.caption(
         "The first line is the headline, the rest is the body. A pasted story has no answer key, so "
-        "the call is shown alone. The keyword baseline reads only the headline's mood words; both "
-        "analysts link borrowers from company and country names anywhere in the text."
+        "the call is shown alone. The keyword baseline reads only the headline's mood words; every "
+        "analyst links borrowers from company and country names anywhere in the text."
     )
     text = st.text_area(
         "News story",
@@ -171,13 +191,18 @@ def _story_tab(base: Settings, analyst: AnalystKind, model: str) -> None:
         settings = base.model_copy(update={"analyst": analyst, "model": model})
         try:
             with st.spinner("Assessing…"):
-                st.session_state["story_result"] = app.assess_story(settings, text)
+                st.session_state["story_result"] = _LastStory(
+                    app.assess_story(settings, text), app.model_name(settings)
+                )
         except (ConfigurationError, ValueError) as error:
             st.session_state.pop("story_result", None)
             st.error(str(error))
-    result = st.session_state.get("story_result")
-    if not isinstance(result, app.ItemResult):
+    last = st.session_state.get("story_result")
+    if not isinstance(last, _LastStory):
         return
+    result = last.result
+    if last.model == app.FAKE_MODEL:
+        st.warning(FAKE_NOTICE, icon="🧪")
     st.metric("Predicted impact on the lender", _direction(result.overall))
     rows = borrower_rows(result)
     if rows:

@@ -17,7 +17,7 @@ from pydantic_settings import BaseSettings, CliSuppress, SettingsConfigDict
 from credsim.contracts import DEFAULT_MODEL
 from credsim.domain.exposure import RiskParams
 
-AnalystKind = Literal["langgraph", "keyword"]
+AnalystKind = Literal["langgraph", "keyword", "fake"]
 
 
 class ConfigurationError(Exception):
@@ -41,7 +41,8 @@ class Settings(BaseSettings):
         default=42, description="Seed: the same seed gives the same items."
     )
     analyst: AnalystKind = Field(
-        default="langgraph", description="Which analyst assesses the news."
+        default="langgraph",
+        description="Which analyst assesses the news: langgraph (real model, paid), fake (LangGraph flow with a rule-based fake model, free) or keyword (baseline, free).",
     )
     model: str = Field(
         default=DEFAULT_MODEL, description="Model for the langgraph analyst."

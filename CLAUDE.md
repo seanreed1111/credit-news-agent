@@ -22,6 +22,7 @@ uv run pytest                    # discovers every <pkg>/tests under src/; no ne
 uv run pytest src/credsim/domain      # the tests of one package
 uv run pytest -k <name> -x       # one test, stop at first failure
 uv run pytest -m bdd             # pytest-bdd behaviour specs only
+uv run credsim run --analyst fake --n 6 --seed 42   # LangGraph flow with the rule-based fake model: no key, no cost
 uv run credsim ui                # the Streamlit dashboard at http://localhost:8501 (docs/running-locally.md)
 uv build                         # sdist + wheel via hatchling
 uvx hatch version minor          # bump the version (hatch does versions only; uv owns envs)
@@ -101,7 +102,7 @@ Never commit a key, even a revoked one: history is scanned too. Add a true false
    engine (`RuleBook`), entity graph expansion, aggregation arithmetic, validation, the eval harness. No
    LLM calls and no LangGraph in them.
 6. **Ground truth stays independent of the thing being graded** (§4.5, §9.3a).
-   - Analyst code (`agents/`, `adapters/analysts/`) never reads `GroundTruth`, `LabeledNewsSource` or the
+   - Analyst code (`agents/`, `adapters/analysts/`, and the fake model in `adapters/llm/fake_model.py`) never reads `GroundTruth`, `LabeledNewsSource` or the
      generator's `CreditEvent`s. It sees `NewsItem` text plus book data from tools, nothing else.
    - The generator and ground-truth code never import `agents/`, an analyst, or a chat model.
    - Never change a rule, a status weight or a seed attribute to make an end-to-end eval pass. Rules are
@@ -129,7 +130,7 @@ architecture feature (`src/credsim/tests/bdd/features/architecture.feature`) is 
 rg -l -g '!**/tests/**' '^\s*(from|import)\s+langgraph' src/credsim | rg -v '^src/credsim/agents/'
 rg -l -g '!**/tests/**' 'credsim\.adapters' src/credsim | rg -v '^src/credsim/(app\.py|adapters/)'
 rg -l -g '!**/tests/**' '^\s*(from|import)\s+streamlit' src/credsim | rg -v '^src/credsim/ui/'
-rg -l -g '!**/tests/**' 'GroundTruth|LabeledNewsSource|ground_truth' src/credsim/agents src/credsim/adapters/analysts
+rg -l -g '!**/tests/**' 'GroundTruth|LabeledNewsSource|ground_truth' src/credsim/agents src/credsim/adapters/analysts src/credsim/adapters/llm
 rg -lP -g '!**/tests/**' '^\s*(from|import)\s+credsim\.(?!domain\b)' src/credsim/domain   # domain imports only domain
 ```
 

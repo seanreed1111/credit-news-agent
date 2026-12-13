@@ -95,7 +95,7 @@ flowchart LR
     ui -- "calls simulate, assess_story, book_view" --> cli
 ```
 
-The diagram shows the system as one box. The dashboard is not a separate backend: the Streamlit server is a Python process that imports `credsim` and calls the same functions in `app.py` as the CLI. Notice that the model is optional: `--analyst keyword` makes no outside call at all, which is also how the offline quick start in the README works.
+The diagram shows the system as one box. The dashboard is not a separate backend: the Streamlit server is a Python process that imports `credsim` and calls the same functions in `app.py` as the CLI. Notice that the model is optional: `--analyst keyword` and `--analyst fake` make no outside call at all, which is also how the offline quick start in the README works.
 
 ## 2. Where things live
 
@@ -116,6 +116,7 @@ All code is under `src/credsim/`, one installed package, imported absolutely (`f
 | {{src/credsim/adapters/analysts/langgraph_analyst.py|class LangGraphAnalyst}} | `CreditAnalyst` that runs the graph | Adapter |
 | {{src/credsim/adapters/analysts/keyword_baseline.py|class KeywordBaselineAnalyst}} | `CreditAnalyst` that reads sentiment off the headline | Adapter |
 | {{src/credsim/adapters/llm/langchain_client.py|class LangChainLlmClient}} | `LlmClient` over a LangChain chat model | Adapter |
+| {{src/credsim/adapters/llm/fake_model.py|class FakeModelClient}} | `LlmClient` that answers with lender-side rules of thumb, for demos with no key (`--analyst fake`) | Adapter |
 | {{src/credsim/adapters/storage/jsonl_store.py|class JsonlAssessmentStore}} | `AssessmentStore` writing one JSON line per item | Adapter |
 | {{src/credsim/agents/analyst_graph.py|def build_analyst_graph(}} | The only place that builds a LangGraph graph | Agents |
 | {{src/credsim/agents/nodes/assess.py|def make_assess(}} | The one node that calls the model | Agents |
@@ -150,7 +151,7 @@ flowchart TB
         news["news/simulated.py"]
         portfolio["portfolio/yaml_repo.py"]
         analysts["analysts/<br/>langgraph, keyword"]
-        llm["llm/langchain_client.py"]
+        llm["llm/langchain_client.py,<br/>fake_model.py"]
         store["storage/jsonl_store.py"]
     end
     agents["agents/<br/>LangGraph graph, nodes, prompts"]
@@ -235,7 +236,7 @@ The shape lives in {{src/credsim/agents/analyst_graph.py|def build_analyst_graph
 
 ### 4.3 The dashboard
 
-`uv run credsim ui` runs {{src/credsim/ui/launch.py|def launch(}}, which hands `streamlit run ui/dashboard.py` to Streamlit's own CLI in the same process (usage statistics and the first-run email prompt off). Streamlit reruns {{src/credsim/ui/dashboard.py|st.tabs(}} top to bottom on every interaction, building `Settings()` afresh each time, so an edit to `.env` takes effect on the next click.
+`uv run credsim ui` runs {{src/credsim/ui/launch.py|def launch(}}, which hands `streamlit run ui/dashboard.py` to Streamlit's own CLI in the same process (usage statistics and the first-run email prompt off). Streamlit reruns {{src/credsim/ui/dashboard.py|st.tabs(}} top to bottom on every interaction, building `Settings()` afresh each time, so an edit to `.env` takes effect on the next click. The sidebar picks the analyst: keyword, the LangGraph analyst with the fake model, or the LangGraph analyst with Claude. A result whose `RunSummary.model` (or stored story model) is the fake model gets a "Fake model" notice above it, so a fake call is never mistaken for an LLM's.
 
 ```mermaid
 sequenceDiagram
@@ -345,13 +346,17 @@ Both implement {{src/credsim/ports.py|class CreditAnalyst(}} (`name` and `assess
 
 ### 7.3 The LLM seam
 
-`LlmClient.complete(LlmRequest) -> LlmResponse` is the only way analysts reach a model. The request and response types in `contracts/llm.py` follow the Anthropic Messages shape and are frozen dataclasses with validation in `__post_init__`. {{src/credsim/adapters/llm/langchain_client.py|class LangChainLlmClient}} is the one adapter: it binds the forced tool with `bind_tools(..., tool_choice=...)`, invokes the chat model, and maps the reply to `TextBlock`s, `ToolUseBlock`s, a stop reason and usage. A chat-model error propagates unchanged; the run loop logs it.
+`LlmClient.complete(LlmRequest) -> LlmResponse` is the only way analysts reach a model. The request and response types in `contracts/llm.py` follow the Anthropic Messages shape and are frozen dataclasses with validation in `__post_init__`. {{src/credsim/adapters/llm/langchain_client.py|class LangChainLlmClient}} is the live adapter: it binds the forced tool with `bind_tools(..., tool_choice=...)`, invokes the chat model, and maps the reply to `TextBlock`s, `ToolUseBlock`s, a stop reason and usage. A chat-model error propagates unchanged; the run loop logs it.
+
+{{src/credsim/adapters/llm/fake_model.py|class FakeModelClient}} is the second adapter, chosen by `--analyst fake`. It lets a demo run the real LangGraph analyst (same prompt, same forced tool call, same parsing and aggregation) with no key and no cost. It reads only the user message that `build_request` wrote, so it sees what a model would see and nothing of the generator or the answer key; the architecture feature scans `adapters/llm/` for ground-truth names and for imports of the generator, the rules or the taxonomy. From that text it applies fixed rules of thumb: a currency fall hurts a borrower earning in that currency with debt elsewhere and helps one paying costs in it, a debt-funded buyback or deal is negative, a sale of assets is positive, and mood words decide the rest. Every reason starts with {{src/credsim/adapters/llm/fake_model.py|REASON_PREFIX = }}, and results carry the model name {{src/credsim/adapters/llm/fake_model.py|FAKE_MODEL = }}, which the dashboard uses to show a "Fake model" notice. It scores near perfectly on simulated news because SimWire stories state their facts plainly; that measures the stories, not an LLM, and it is never tuned against the answer key.
+
+It is not the test fake. {{src/credsim/tests/fakes.py|class FakeLlmClient}} is scripted per test and fails when called more often than scripted; `FakeModelClient` is runtime code that answers any request.
 
 ## 8. The composition root, run loop and CLI
 
 {{src/credsim/app.py|def _analyst(}} is the only place that chooses an analyst and {{src/credsim/app.py|def _live_llm(}} the only place that builds a live model. Three details are worth knowing:
 
-- `_live_llm` imports `ChatAnthropic` inside the function ({{src/credsim/app.py|from langchain_anthropic import ChatAnthropic}}), so a keyword run never loads the vendor SDK.
+- `_live_llm` imports `ChatAnthropic` inside the function ({{src/credsim/app.py|from langchain_anthropic import ChatAnthropic}}), so a keyword or fake run never loads the vendor SDK. For `fake`, `_analyst` builds the same `LangGraphAnalyst` with `FakeModelClient` ({{src/credsim/app.py|portfolio, llm or FakeModelClient(), params, model=FAKE_MODEL}}), and {{src/credsim/app.py|def model_name(}} names the model for logs, the accuracy line and `RunSummary.model`.
 - `run` and `simulate` accept `llm` and `store` overrides ({{src/credsim/app.py|llm: LlmClient | None = None,}}), which is how tests and a future replay hand in fakes; `run` also takes `out` to capture the printout, and `simulate` takes `on_item` instead.
 - Scoring happens here. {{src/credsim/app.py|def _borrower_calls(}} scores a candidate the answer key does not list against `neutral`, and shows a borrower the key lists but the analyst never linked as `missing`, which is wrong. With no answer key (a pasted story) it scores nothing.
 - The public result types, {{src/credsim/app.py|class ItemResult:}} and {{src/credsim/app.py|class BorrowerCall:}}, are what both edges consume; the CLI turns them into lines in {{src/credsim/app.py|def _print_item(}}.
@@ -396,7 +401,7 @@ The run id is `UTC-timestamp-analyst-sSEED-6hex` ({{src/credsim/app.py|def _run_
 |---|---|---|
 | `n` | 10 | News items to generate |
 | `seed` | 42 | Same seed, same items |
-| `analyst` | `langgraph` | `langgraph` or `keyword` |
+| `analyst` | `langgraph` | `langgraph`, `fake` (the LangGraph analyst with the rule-based fake model, no key) or `keyword` |
 | `model` | {{src/credsim/contracts/llm.py|DEFAULT_MODEL = }} | Model for the langgraph analyst |
 | `book_dir`, `runs_dir`, `log_file` | `seed`, `runs`, `logs/credsim.jsonl` | Where data goes |
 | `ccf_committed`, `ccf_cancellable` | 0.40, 0.10 | Basel III conversion factors on undrawn amounts |
@@ -482,6 +487,7 @@ Simulated news is always labelled: `is_simulated=True`, source `SimWire` and `[S
 | Change the request or response contract | {{src/credsim/contracts/llm.py|class LlmRequest}} |
 | Add a flag or setting | {{src/credsim/settings.py|class Settings(}} |
 | Pick which adapter a setting selects | {{src/credsim/app.py|def _analyst(}} |
+| Change the fake model's rules of thumb | {{src/credsim/adapters/llm/fake_model.py|def _rule(}} |
 | Change the printout or scoring | {{src/credsim/app.py|def _assess_item(}} |
 | Change the dashboard | {{src/credsim/ui/dashboard.py|st.tabs(}}, tables in {{src/credsim/ui/tables.py|def borrower_rows(}} |
 | Change how a pasted story becomes a news item | {{src/credsim/app.py|def story_item(}} |

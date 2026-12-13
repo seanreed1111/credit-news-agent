@@ -63,7 +63,7 @@ people or run long jobs in the background.
 | [uv](https://docs.astral.sh/uv/) | 0.11 or newer (CI pins 0.13.15) | installs Python, the virtual environment and every package from `uv.lock` |
 | Python | 3.12 or newer | uv downloads it if you don't have it |
 | A browser | any current one | the dashboard opens at `http://localhost:8501` |
-| Anthropic API key | | only for the LLM analyst; the keyword baseline needs nothing |
+| Anthropic API key | | only for the real LLM analyst; the keyword baseline and the fake model need nothing |
 
 Package versions come from `uv.lock`. At the time of writing: Streamlit 1.68.0, LangGraph 1.3.3,
 langchain-anthropic 1.9.1, pydantic 2.14 and pydantic-settings 2.16.
@@ -105,7 +105,8 @@ relative to the folder you are in.
 
 ## 4. The API key (only for the LLM analyst)
 
-The keyword baseline needs no key. The LLM analyst (a three-node LangGraph calling the Anthropic API)
+The keyword baseline and the fake model need no key (see [Which analyst to demo](#which-analyst-to-demo)).
+The real LLM analyst (a three-node LangGraph calling the Anthropic API)
 reads `ANTHROPIC_API_KEY`, and **each assessed item is a paid model call**.
 
 The easiest way is a `.env` file at the repository root (it is git-ignored). Copy the template and fill
@@ -139,6 +140,30 @@ refuses one, because flags end up in shell history.
 
 The dashboard rebuilds its settings on every click, so after you edit `.env` just refresh the page.
 
+### Which analyst to demo
+
+There are three choices, in the sidebar and as `--analyst` (or `CREDSIM_ANALYST`):
+
+| Choice | `--analyst` | Key | Cost | What answers |
+|---|---|---|---|---|
+| Keyword baseline | `keyword` | no | free | mood words in the headline |
+| LLM analyst, **fake** model | `fake` | no | free | the full three-node LangGraph, with fixed rules of thumb in `adapters/llm/fake_model.py` answering in place of a model |
+| LLM analyst | `langgraph` (default) | yes | paid, one call per item | the full three-node LangGraph and Claude |
+
+The fake model sits behind the same `LlmClient` seam as the real one, so everything else (prompt,
+forced `record_assessment` call, per-borrower reasons, aggregation by exposure) runs exactly as it does
+live. It reads only the prompt text, never the answer key, and every reason starts with `[fake model]`.
+The dashboard shows a "Fake model" notice in the sidebar and above every fake result.
+
+Its score on simulated news is near perfect (20/20 on several seeds), because SimWire stories state the
+facts plainly ("with borrowed money", "fell 20%"). That says nothing about how an LLM would do, so
+don't present it as one.
+
+**Recommendation:** use the real LLM analyst when you have a key, because that is the thing the demo
+is about. Use the fake model to rehearse, to demo on a machine without a key, or to show the flow when
+the network is unreliable, and say out loud that it is fake. Keep the keyword baseline as the point of
+comparison.
+
 ## 5. Start the dashboard
 
 ```bash
@@ -165,7 +190,8 @@ uv run streamlit run src/credsim/ui/dashboard.py
 ## 6. Using the three tabs
 
 The sidebar picks the analyst. With no key it starts on **Keyword baseline (no key, free)**; with a key
-it starts on **LLM analyst**, and shows the model name, which you can change.
+it starts on **LLM analyst**, and shows the model name, which you can change. **LLM analyst, FAKE model
+(no key, free)** runs the LangGraph analyst with the fake model and labels every result as fake.
 
 - **Simulated run.** Pick how many items and a seed, then **Run**. Each SimWire story (headlines start
   with `[SIMULATED]`) shows the analyst's call on every linked borrower next to the hidden answer, with
@@ -175,7 +201,7 @@ it starts on **LLM analyst**, and shows the model name, which you can change.
   headline and the rest as the body. You get the predicted impact for the lender and a row per borrower
   the story touches, with the reason. A pasted story has no answer key, so nothing is scored, and it is
   not saved to `runs/` (only a `story_assessed` log line). The keyword baseline reads only the
-  headline's mood words; both analysts link borrowers from company and country names anywhere in the
+  headline's mood words; every analyst links borrowers from company and country names anywhere in the
   text. A story naming nothing in the book comes back neutral with no borrowers.
 - **Portfolio.** The book: each company with its domicile, internal rating, facilities, committed,
   drawn and EAD (USD millions), where it operates and its currency mixes, with a per-company list of
@@ -191,8 +217,13 @@ The same loop prints to the terminal:
 
 ```bash
 uv run credsim run --analyst keyword --n 6 --seed 42   # free, no key
+uv run credsim run --analyst fake --n 6 --seed 42      # LangGraph flow, fake model: free, no key
 uv run credsim run --n 10 --seed 42                    # LLM analyst, needs the key, paid
 ```
+
+To make the fake model the default for a session, set `CREDSIM_ANALYST=fake` (bash: `export
+CREDSIM_ANALYST=fake`; PowerShell: `$env:CREDSIM_ANALYST = 'fake'`) or put it in `.env`. A fake run's
+last line ends `analyst=langgraph model=fake-model`, and its saved run id contains `fake`.
 
 Exit codes: 0 ok, 1 some items failed, 2 a usage or configuration error.
 
@@ -203,6 +234,8 @@ Exit codes: 0 ok, 1 some items failed, 2 a usage or configuration error.
 2. **Simulated run, keyword baseline, seed 42, 6 items.** It scores 2/6 overall: it reads "buy back"
    as good and "fell" as bad, which is the equity view, not the lender's.
 3. **Same run with the LLM analyst** (key needed). Same news, different calls, each with a reason.
+   No key? Pick **LLM analyst, FAKE model** instead, and say it is fake: it shows the same flow and
+   the per-borrower reasons, but the calls come from fixed rules, not a model.
 4. **Assess a story.** Paste a debt-funded buyback or a currency fall about one of the six and show
    the call and reasons, with no answer to compare against.
 
@@ -212,7 +245,7 @@ Exit codes: 0 ok, 1 some items failed, 2 a usage or configuration error.
 |---|---|
 | `credsim: error: the dashboard needs Streamlit` | Streamlit isn't installed in `.venv`. Run `uv sync`. If you used `uv sync --no-dev`, use `uv sync --extra ui` instead. |
 | The page shows "could not find the seed book" or names `seed` | You started it outside the repository root. `cd` to the root and start again, or set `CREDSIM_BOOK_DIR` to the `seed` folder. |
-| Sidebar says `ANTHROPIC_API_KEY is not set` | Add it to `.env` at the root (or the environment) and refresh the page; if you set it in the environment, restart `credsim ui` from that terminal. Or use the keyword baseline. |
+| Sidebar says `ANTHROPIC_API_KEY is not set` | Add it to `.env` at the root (or the environment) and refresh the page; if you set it in the environment, restart `credsim ui` from that terminal. Or use the keyword baseline or the fake model. |
 | An item shows "Assessment failed" | The model call failed (network, quota, model name). The traceback is in `logs/credsim.jsonl` on an `item_failed` line; the run carries on. Check the model name in the sidebar. |
 | `Port 8501 is already in use` | Another Streamlit app is running. Stop it, or start with `--port 8502`. To find it: `lsof -i :8501` (bash) or `Get-NetTCPConnection -LocalPort 8501` (PowerShell). |
 | No browser opens | Open `http://localhost:8501` yourself; on a remote or WSL setup, start with `--headless true`. |
@@ -224,7 +257,12 @@ Exit codes: 0 ok, 1 some items failed, 2 a usage or configuration error.
 
 - ✅ Run every command from the repository root.
 - ✅ Keep the key in `.env` (git-ignored) or the environment.
-- ✅ Start with the keyword baseline to check everything works before spending on the LLM analyst.
+- ✅ Start with the keyword baseline or the fake model to check everything works before spending on the
+  LLM analyst.
+- ✅ Say "fake model" out loud whenever you demo it; the dashboard labels it, but a screenshot can lose
+  the sidebar.
+- ❌ Don't quote the fake model's score as an LLM result: it is rules of thumb on stories that state their
+  facts plainly.
 - ✅ Use a small item count (6 to 10) for live LLM runs: each item is one paid call.
 - ❌ Don't put the key on the command line or in a committed file; CI scans the whole history for keys.
 - ❌ Don't serve the dashboard on `0.0.0.0` outside a trusted network: it has no login, and anyone who

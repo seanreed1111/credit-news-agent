@@ -24,6 +24,7 @@ from structlog.contextvars import bound_contextvars
 
 from credsim.adapters.analysts.keyword_baseline import KeywordBaselineAnalyst
 from credsim.adapters.analysts.langgraph_analyst import LangGraphAnalyst
+from credsim.adapters.llm.fake_model import FAKE_MODEL, FakeModelClient
 from credsim.adapters.llm.langchain_client import LangChainLlmClient
 from credsim.adapters.news.simulated import SimulatedNewsSource
 from credsim.adapters.portfolio.yaml_repo import BookFileError, YamlPortfolio
@@ -66,6 +67,9 @@ class RunSummary:
     borrower_total: int
     results: Path | None  # the JSONL file, when the store is one
     analyst: str = ""  # the analyst's name, for the accuracy line
+    model: str | None = (
+        None  # the model behind it; FAKE_MODEL for the fake mode, None for keyword
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,7 +166,7 @@ def simulate(
             "run_started",
             n=settings.n,
             seed=settings.seed,
-            model=settings.model if settings.analyst == "langgraph" else None,
+            model=model_name(settings),
         )
         for item in source.fetch(settings.n):
             with bound_contextvars(item_id=item.item_id):
@@ -193,6 +197,7 @@ def simulate(
         borrower_total=tally.borrower_total,
         results=store.path if isinstance(store, JsonlAssessmentStore) else None,
         analyst=analyst.name,
+        model=model_name(settings),
     )
 
 
@@ -359,8 +364,22 @@ def _analyst(
 ) -> CreditAnalyst:
     if settings.analyst == "keyword":
         return KeywordBaselineAnalyst(portfolio, params)
+    if settings.analyst == "fake":
+        # The same LangGraph analyst, with rules of thumb answering in place of a model: no key, no cost.
+        return LangGraphAnalyst(
+            portfolio, llm or FakeModelClient(), params, model=FAKE_MODEL
+        )
     client = llm if llm is not None else _live_llm(settings)
     return LangGraphAnalyst(portfolio, client, params, model=settings.model)
+
+
+def model_name(settings: Settings) -> str | None:
+    """The model behind the chosen analyst: the real one, the fake one, or None for the keyword baseline."""
+    if settings.analyst == "langgraph":
+        return settings.model
+    if settings.analyst == "fake":
+        return FAKE_MODEL
+    return None
 
 
 def _live_llm(settings: Settings) -> LlmClient:
@@ -368,7 +387,7 @@ def _live_llm(settings: Settings) -> LlmClient:
     if key is None:
         raise ConfigurationError(
             "the langgraph analyst needs an API key: set ANTHROPIC_API_KEY in the environment or in "
-            ".env, or run with --analyst keyword, which needs no key."
+            ".env, or run with --analyst fake or --analyst keyword, which need no key."
         )
     # Imported here so a keyword run does not load the vendor SDK.
     from langchain_anthropic import ChatAnthropic
@@ -480,7 +499,7 @@ def _accuracy_line(settings: Settings, summary: RunSummary) -> str:
         parts.append(f"{summary.failed} failed (counted wrong)")
     parts.append(
         f"analyst={summary.analyst}"
-        + (f" model={settings.model}" if settings.analyst == "langgraph" else "")
+        + (f" model={model}" if (model := model_name(settings)) is not None else "")
     )
     return " · ".join(parts)
 

@@ -52,7 +52,12 @@ Feature: Architecture rules
 
     Scenario: Analyst code never mentions ground truth
       Given the credsim source tree
-      When I scan "agents/, adapters/analysts/" for the words "GroundTruth, LabeledNewsSource, ground_truth"
+      When I scan "agents/, adapters/analysts/, adapters/llm/" for the words "GroundTruth, LabeledNewsSource, ground_truth"
+      Then there are no violations
+
+    Scenario: The fake model reads the prompt, not the generator or its rules
+      Given the credsim source tree
+      When I scan "adapters/llm/" for imports of "credsim.adapters.news, credsim.domain.rules, credsim.domain.taxonomy"
       Then there are no violations
 
     Scenario: The scan catches a ground-truth leak into the analyst
