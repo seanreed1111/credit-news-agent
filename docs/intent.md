@@ -345,9 +345,9 @@ defaults. No `credsim.toml` in v0. The existing ruff `TID251` rule already bans 
 **CLI:** pydantic-settings `CliApp` with one subcommand model, `run`, so later commands slot in beside
 it. A `langgraph` run with no key fails at startup with a message naming `ANTHROPIC_API_KEY`.
 
-**Dashboard** (added after v0, 2026-12-13): `uv run credsim ui` starts a Streamlit page with three tabs:
+**Dashboard** (added after v0, 2026-12-13): `uv run credsim ui` starts a Streamlit page with four tabs:
 the simulated run scored against the answers, a box to assess a pasted story (no answer key, so no
-score), and the book. It runs in the same process and calls `app.simulate`, `app.assess_story` and
+score), the book, and settings (items, seed, model). It runs in the same process and calls `app.simulate`, `app.assess_story` and
 `app.book_view`; it imports no adapter. Streamlit is the optional `ui` extra, pulled in by the `dev`
 group. [`running-locally.md`](running-locally.md) is the how-to.
 

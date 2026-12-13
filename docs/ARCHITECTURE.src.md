@@ -91,7 +91,7 @@ flowchart LR
     cli -- "one forced tool call per item, HTTPS" --> model
     cli -- "appends one line per item, JSONL" --> out
     cli -- "prints analyst call next to answer, stdout" --> dev
-    dev -- "uses three tabs, browser on localhost:8501" --> ui
+    dev -- "uses four tabs, browser on localhost:8501" --> ui
     ui -- "calls simulate, assess_story, book_view" --> cli
 ```
 
@@ -123,7 +123,7 @@ All code is under `src/credsim/`, one installed package, imported absolutely (`f
 | {{src/credsim/agents/prompts.py|def build_request(}} | System prompt and per-item request | Agents |
 | {{src/credsim/app.py|def simulate(}} | Composition root, run loop, pasted-story assessment and the book view | Root |
 | {{src/credsim/cli.py|def main(}} | The `credsim` command: `run` and `ui` | Edge |
-| {{src/credsim/ui/dashboard.py|st.tabs(}} | The Streamlit dashboard: three tabs over `app.py` | Edge |
+| {{src/credsim/ui/dashboard.py|st.tabs(}} | The Streamlit dashboard: four tabs over `app.py` | Edge |
 | {{src/credsim/ui/tables.py|def borrower_rows(}} | Plain functions that shape the dashboard's tables | Edge |
 | {{src/credsim/ui/access.py|def code_matches(}} | The gate on the paid analyst: access code check, per-session budget, who counts as the local owner | Edge |
 | {{src/credsim/ui/launch.py|def launch(}} | `credsim ui`: starts the Streamlit server on the dashboard | Edge |
@@ -237,13 +237,13 @@ The shape lives in {{src/credsim/agents/analyst_graph.py|def build_analyst_graph
 
 ### 4.3 The dashboard
 
-`uv run credsim ui` runs {{src/credsim/ui/launch.py|def launch(}}, which hands `streamlit run ui/dashboard.py` to Streamlit's own CLI in the same process (usage statistics and the first-run email prompt off). Streamlit reruns {{src/credsim/ui/dashboard.py|st.tabs(}} top to bottom on every interaction, building `Settings()` afresh each time, so an edit to `.env` takes effect on the next click. The sidebar picks the analyst: keyword, the LangGraph analyst with the fake model, or the LangGraph analyst with Claude. A result whose `RunSummary.model` (or stored story model) is the fake model gets a "Fake model" notice above it, so a fake call is never mistaken for an LLM's.
+`uv run credsim ui` runs {{src/credsim/ui/launch.py|def launch(}}, which hands `streamlit run ui/dashboard.py` to Streamlit's own CLI in the same process (usage statistics and the first-run email prompt off). Streamlit reruns {{src/credsim/ui/dashboard.py|st.tabs(}} top to bottom on every interaction, building `Settings()` afresh each time, so an edit to `.env` takes effect on the next click. The sidebar picks the analyst (labels and one-line captions in {{src/credsim/ui/dashboard.py|ANALYST_CAPTIONS: dict}}): keyword, the LangGraph analyst with the fake model, or the LangGraph analyst with Claude. Items, seed and the model live in the Settings tab ({{src/credsim/ui/dashboard.py|def _settings_tab(}}). It is the last tab on screen but is drawn first in the script, because Streamlit runs top to bottom and the run tab needs its values. A result whose `RunSummary.model` (or stored story model) is the fake model gets a "Fake model" notice above it, so a fake call is never mistaken for an LLM's.
 
 **The gate on the paid analyst.** The dashboard can be hosted for strangers (`docs/deployment-plan.md`), so {{src/credsim/ui/access.py|def code_matches(}} and its module decide who may use Claude. `launch.py` passes {{src/credsim/ui/access.py|TRUSTED_LOCAL_ARG = }} after Streamlit's `--` only when it serves on a loopback address; that session is the owner's machine and is not gated. Anything else (Streamlit Community Cloud runs the script itself, a container listens on `0.0.0.0`) is gated: the sidebar offers keyword and fake (starting on `demo_default_analyst`, `fake` by default), and offers the paid analyst only after the visitor types `demo_access_code` into a password box. The check hashes both sides and compares with `hmac.compare_digest`; the box is emptied on every try, the code is never shown or logged, five wrong tries lock the session, and no configured code (or one under 12 characters) keeps the gate shut even with `ANTHROPIC_API_KEY` set. An unlocked session cannot change the model and may send at most `demo_real_item_limit` news items to it ({{src/credsim/ui/access.py|class Budget}}); a run that would go over is refused before anything is called. Because `logging_to` configures structlog for the whole process, the dashboard makes runs take turns with one lock shared by every session ({{src/credsim/ui/dashboard.py|def _run_lock(}}). A gated session never sees server paths, and `.streamlit/config.toml` shows visitors only an error's type; `credsim ui` on localhost overrides that to show full tracebacks.
 
 ```mermaid
 sequenceDiagram
-    accTitle: The three dashboard tabs
+    accTitle: The dashboard tabs
     accDescr: The browser talks to the Streamlit server. The simulated run tab calls app.simulate with a callback that draws each item. The story tab calls app.assess_story, which links and assesses the pasted text with no answer key. The portfolio tab calls app.book_view.
 
     participant B as Browser
@@ -251,7 +251,7 @@ sequenceDiagram
     participant A as app.py
     participant S as CreditAnalyst
 
-    B->>D: Run (items, seed, analyst)
+    B->>D: Run (items and seed from Settings, analyst from the sidebar)
     D->>A: simulate(settings, on_item=collect)
     loop each item
         A->>S: assess(item)

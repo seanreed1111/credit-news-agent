@@ -11,7 +11,7 @@ where they differ.
 3. [One-time setup](#3-one-time-setup)
 4. [The API key (only for the LLM analyst)](#4-the-api-key-only-for-the-llm-analyst)
 5. [Start the dashboard](#5-start-the-dashboard)
-6. [Using the three tabs](#6-using-the-three-tabs)
+6. [Using the four tabs](#6-using-the-four-tabs)
 7. [The command line instead](#7-the-command-line-instead)
 8. [A five-minute demo script](#8-a-five-minute-demo-script)
 9. [Troubleshooting](#9-troubleshooting)
@@ -142,13 +142,14 @@ The dashboard rebuilds its settings on every click, so after you edit `.env` jus
 
 ### Which analyst to demo
 
-There are three choices, in the sidebar and as `--analyst` (or `CREDSIM_ANALYST`):
+There are three choices, in the sidebar (under **Who judges each news item?**) and as `--analyst` (or
+`CREDSIM_ANALYST`):
 
 | Choice | `--analyst` | Key | Cost | What answers |
 |---|---|---|---|---|
-| Keyword baseline | `keyword` | no | free | mood words in the headline |
-| LLM analyst, **fake** model | `fake` | no | free | the full three-node LangGraph, with fixed rules of thumb in `adapters/llm/fake_model.py` answering in place of a model |
-| LLM analyst | `langgraph` (command-line default) | yes | paid, one call per item | the full three-node LangGraph and Claude |
+| **Keyword baseline** | `keyword` | no | free | mood words in the headline |
+| **LLM analyst with a fake model** | `fake` | no | free | the full three-node LangGraph, with fixed rules of thumb in `adapters/llm/fake_model.py` answering in place of a model |
+| **LLM analyst with Claude** | `langgraph` (command-line default) | yes | paid, one call per item | the full three-node LangGraph and Claude |
 
 The fake model sits behind the same `LlmClient` seam as the real one, so everything else (prompt,
 forced `record_assessment` call, per-borrower reasons, aggregation by exposure) runs exactly as it does
@@ -190,12 +191,12 @@ uv run streamlit run src/credsim/ui/dashboard.py
 Started this way the dashboard is locked like a hosted one (see section 6), so use `credsim ui` for a
 demo with your own key.
 
-## 6. Using the three tabs
+## 6. Using the four tabs
 
-The sidebar picks the analyst. With no key it starts on **LLM analyst, FAKE model (no key, free)**,
-which runs the LangGraph analyst with the fake model and labels every result as fake. With a key, and
-started with `uv run credsim ui` on `localhost`, it starts on **LLM analyst** and shows the model name,
-which you can change.
+The sidebar picks the analyst; each choice has a line under it saying what answers and what it costs.
+With no key it starts on **LLM analyst with a fake model**, which runs the LangGraph analyst with the
+fake model and labels every result as fake. With a key, and started with `uv run credsim ui` on
+`localhost`, it starts on **LLM analyst with Claude**.
 
 Started any other way (`streamlit run` directly, `--address 0.0.0.0`, or hosted as in
 `docs/deployment-plan.md`), the dashboard treats the visitor as a stranger: it offers only the keyword
@@ -203,7 +204,8 @@ baseline and the fake model, and the paid analyst appears only after someone typ
 in `CREDSIM_DEMO_ACCESS_CODE` (12 characters or more), and then for at most `CREDSIM_DEMO_REAL_ITEM_LIMIT`
 news items (10 by default) in that browser session. With no code set, it never appears.
 
-- **Simulated run.** Pick how many items and a seed, then **Run**. Each SimWire story (headlines start
+- **Simulated run.** Press **Run**. A line above the button says how many items, which seed and which
+  analyst the run will use; change the first two in **Settings**. Each SimWire story (headlines start
   with `[SIMULATED]`) shows the analyst's call on every linked borrower next to the hidden answer, with
   ✓ or ✗, then the overall call for the lender. The totals sit on top. The same seed gives the same news.
   Each run is also saved to `runs/<run_id>/assessments.jsonl`.
@@ -217,6 +219,9 @@ news items (10 by default) in that browser session. With no code set, it never a
   drawn and EAD (USD millions), where it operates and its currency mixes, with a per-company list of
   facilities; and each country with the companies domiciled or operating there and their combined EAD,
   which is what a story naming that country would put in play.
+- **Settings.** News items per run (default 6) and the seed (default `CREDSIM_SEED`, 42). On
+  `localhost` it also holds the model name for the LLM analyst with Claude (default `CREDSIM_MODEL`);
+  anywhere else the model is shown but fixed. The values carry over to the other tabs as you switch.
 
 Everything is simulated: the companies and countries are real names, but the loans, amounts and
 ratings are invented, and SimWire news is generated.
@@ -256,7 +261,7 @@ Exit codes: 0 ok, 1 some items failed, 2 a usage or configuration error.
 | `credsim: error: the dashboard needs Streamlit` | Streamlit isn't installed in `.venv`. Run `uv sync`. If you used `uv sync --no-dev`, use `uv sync --extra ui` instead. |
 | The page shows "could not find the seed book" or names `seed` | You started it outside the repository root. `cd` to the root and start again, or set `CREDSIM_BOOK_DIR` to the `seed` folder. |
 | Sidebar says `ANTHROPIC_API_KEY is not set` | Add it to `.env` at the root (or the environment) and refresh the page; if you set it in the environment, restart `credsim ui` from that terminal. Or use the keyword baseline or the fake model. |
-| An item shows "Assessment failed" | The model call failed (network, quota, model name). The traceback is in `logs/credsim.jsonl` on an `item_failed` line; the run carries on. Check the model name in the sidebar. |
+| An item shows "Assessment failed" | The model call failed (network, quota, model name). The traceback is in `logs/credsim.jsonl` on an `item_failed` line; the run carries on. Check the model name in the Settings tab. |
 | `Port 8501 is already in use` | Another Streamlit app is running. Stop it, or start with `--port 8502`. To find it: `lsof -i :8501` (bash) or `Get-NetTCPConnection -LocalPort 8501` (PowerShell). |
 | No browser opens | Open `http://localhost:8501` yourself; on a remote or WSL setup, start with `--headless true`. |
 | `uv` is not recognised (PowerShell) | Open a new terminal after installing uv, or add `%USERPROFILE%\.local\bin` to `PATH`. |

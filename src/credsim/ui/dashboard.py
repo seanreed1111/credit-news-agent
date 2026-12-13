@@ -1,9 +1,9 @@
 """The Streamlit dashboard. Start it with ``uv run credsim ui`` from the repository root.
 
-Three tabs: a simulated run scored against the hidden answers, a box to paste any story and see the
-predicted impact, and the lending book. Settings come from ``Settings`` like the CLI's (environment and
-``.env``), with the sidebar overriding analyst, model, count and seed. All the work is done by
-``credsim.app``; this file only draws.
+Four tabs: a simulated run scored against the hidden answers, a box to paste any story and see the
+predicted impact, the lending book, and the settings. Settings come from ``Settings`` like the CLI's
+(environment and ``.env``); the sidebar picks the analyst and the Settings tab overrides count, seed
+and (on the owner's machine) the model. All the work is done by ``credsim.app``; this file only draws.
 
 The paid analyst is gated unless ``credsim ui`` started this on a loopback address (``credsim.ui.access``):
 a gated session needs the demo access code to see it, may not change the model, and may send at most
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import sys
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import streamlit as st
 from pydantic import SecretStr, ValidationError
@@ -62,6 +62,15 @@ class _Choice:
 
 
 @dataclass(frozen=True, slots=True)
+class _RunSettings:
+    """What the Settings tab settled: how many items a run has, its seed, and the model."""
+
+    n: int
+    seed: int
+    model: str
+
+
+@dataclass(frozen=True, slots=True)
 class _LastStory:
     """The last pasted story's result, with the model that made it, so a fake call stays labelled."""
 
@@ -72,10 +81,17 @@ class _LastStory:
 DIRECTION_ICON = {"positive": "🟢", "negative": "🔴", "neutral": "⚪"}
 REAL: AnalystKind = "langgraph"
 ANALYST_LABELS: dict[AnalystKind, str] = {
-    "keyword": "Keyword baseline (no key, free)",
-    "fake": "LLM analyst, FAKE model (no key, free)",
-    "langgraph": "LLM analyst (LangGraph, paid API)",
+    "keyword": "Keyword baseline",
+    "fake": "LLM analyst with a fake model",
+    "langgraph": "LLM analyst with Claude",
 }
+# One line under each choice, saying what answers and what it costs.
+ANALYST_CAPTIONS: dict[AnalystKind, str] = {
+    "keyword": "Looks for mood words in the headline. Free, no API key.",
+    "fake": "The full LangGraph analyst, with fixed rules standing in for the model. Free, no API key.",
+    "langgraph": "The full LangGraph analyst, calling Claude. Each news item is a paid API call.",
+}
+DEFAULT_ITEMS = 6
 # Session-state keys of the gate. The code itself is never kept: the entry box is emptied on every try.
 CODE_ENTRY = "access_code_entry"
 CODE_ATTEMPTS = "access_code_attempts"
@@ -173,17 +189,16 @@ def _sidebar(base: Settings, *, trusted: bool) -> _Choice:
     if default not in choices:
         default = "fake"
     analyst = st.sidebar.radio(
-        "Who assesses the news",
+        "Who judges each news item?",
         choices,
         index=choices.index(default),
         format_func=lambda a: ANALYST_LABELS[a],
+        captions=[ANALYST_CAPTIONS[a] for a in choices],
         key="analyst",
     )
-    model = base.model
     if analyst == "fake":
         st.sidebar.info(FAKE_NOTICE)
     if analyst == REAL and trusted:
-        model = st.sidebar.text_input("Model", value=base.model, key="model")
         if has_key:
             st.sidebar.success(
                 "ANTHROPIC_API_KEY is set. Each item is a paid model call."
@@ -201,7 +216,10 @@ def _sidebar(base: Settings, *, trusted: bool) -> _Choice:
         "Everything here is simulated: SimWire news is generated, and the book's facilities, amounts "
         "and ratings are invented."
     )
-    return _Choice(analyst=analyst, model=model, gated=gated, budget_slot=budget_slot)
+    st.sidebar.caption("Items, seed and the model name are in the Settings tab.")
+    return _Choice(
+        analyst=analyst, model=base.model, gated=gated, budget_slot=budget_slot
+    )
 
 
 def _may_use_model(base: Settings, choice: _Choice, items: int) -> bool:
@@ -254,24 +272,63 @@ def _show_item(result: app.ItemResult) -> None:
             st.caption("No borrower in the book is linked to this item.")
 
 
-def _run_tab(base: Settings, choice: _Choice) -> None:
+def _settings_tab(base: Settings, *, trusted: bool) -> _RunSettings:
+    """Items, seed and model. Drawn before the other tabs, so a run uses the values shown here."""
+    st.subheader("Settings")
+    st.caption(
+        "These apply to the Simulated run tab (and the model to every tab). Defaults come from the "
+        "environment or .env, like the command line's."
+    )
+    left, right, _ = st.columns([1, 1, 2])
+    n = left.number_input(
+        "News items per run",
+        min_value=1,
+        max_value=50,
+        value=DEFAULT_ITEMS,
+        key="n",
+        help="How many simulated stories a run generates and assesses.",
+    )
+    seed = right.number_input(
+        "Seed",
+        value=base.seed,
+        step=1,
+        key="seed",
+        help="The same seed gives the same news, so two analysts can be compared on the same items.",
+    )
+    if trusted:
+        model = st.text_input(
+            "Model for the LLM analyst with Claude",
+            value=base.model,
+            key="model",
+            help="Only the paid analyst uses it. Set CREDSIM_MODEL to change the default.",
+        )
+    else:
+        model = base.model
+        st.markdown(
+            f"**Model for the LLM analyst with Claude:** `{model}` (fixed here)"
+        )
+    return _RunSettings(n=int(n), seed=int(seed), model=model)
+
+
+def _run_tab(base: Settings, choice: _Choice, run: _RunSettings) -> None:
     st.subheader("Simulated news, scored against the hidden answers")
     st.caption(
         f"The generator writes seeded {SIMULATED_SOURCE} stories about the book. The analyst sees only "
         "the text; the answer comes from the ground-truth rules. The same seed gives the same news."
     )
-    left, right, _ = st.columns([1, 1, 3])
-    n = left.number_input("Items", min_value=1, max_value=50, value=6, key="n")
-    seed = right.number_input("Seed", value=base.seed, step=1, key="seed")
+    st.caption(
+        f"{run.n} news items, seed {run.seed}, {ANALYST_LABELS[choice.analyst]}. "
+        "Change the items and seed in the Settings tab."
+    )
     if st.button("Run", type="primary", key="run") and _may_use_model(
-        base, choice, int(n)
+        base, choice, run.n
     ):
         settings = base.model_copy(
             update={
                 "analyst": choice.analyst,
                 "model": choice.model,
-                "n": int(n),
-                "seed": int(seed),
+                "n": run.n,
+                "seed": run.seed,
             }
         )
         collected: list[app.ItemResult] = []
@@ -400,12 +457,18 @@ def _portfolio_tab(base: Settings) -> None:
 st.title("Credit desk simulator")
 _base = _base_settings()
 if _base is not None:
-    _choice = _sidebar(_base, trusted=is_trusted_local(sys.argv[1:]))
-    run_tab, story_tab, portfolio_tab = st.tabs(
-        ["Simulated run", "Assess a story", "Portfolio"]
+    _trusted = is_trusted_local(sys.argv[1:])
+    _choice = _sidebar(_base, trusted=_trusted)
+    run_tab, story_tab, portfolio_tab, settings_tab = st.tabs(
+        ["Simulated run", "Assess a story", "Portfolio", "Settings"]
     )
+    with (
+        settings_tab
+    ):  # first in the script, last on screen: the other tabs read its values
+        _run_settings = _settings_tab(_base, trusted=_trusted)
+    _choice = replace(_choice, model=_run_settings.model)
     with run_tab:
-        _run_tab(_base, _choice)
+        _run_tab(_base, _choice, _run_settings)
     with story_tab:
         _story_tab(_base, _choice)
     with portfolio_tab:

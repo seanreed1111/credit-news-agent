@@ -53,15 +53,45 @@ def _text(at: AppTest) -> str:
     return "\n".join(m.value for m in at.markdown)
 
 
-def test_it_opens_on_three_tabs_with_the_fake_model_by_default(
+def test_it_opens_on_four_tabs_with_the_fake_model_by_default(
     dashboard: AppTest,
 ) -> None:
     assert [t.label for t in dashboard.tabs] == [
         "Simulated run",
         "Assess a story",
         "Portfolio",
+        "Settings",
     ]
     assert dashboard.sidebar.radio(key="analyst").value == "fake"
+
+
+def test_each_analyst_choice_says_what_it_is(dashboard: AppTest) -> None:
+    radio = dashboard.sidebar.radio(key="analyst")
+    assert list(radio.options) == ["Keyword baseline", "LLM analyst with a fake model"]
+    assert radio.label == "Who judges each news item?"
+
+
+def test_items_and_seed_live_in_the_settings_tab_with_the_old_defaults(
+    dashboard: AppTest,
+) -> None:
+    settings_tab = dashboard.tabs[3]
+    assert settings_tab.number_input(key="n").value == 6
+    assert settings_tab.number_input(key="seed").value == 42
+    assert not dashboard.tabs[0].number_input  # the run tab has no settings of its own
+    assert any("6 news items, seed 42" in c.value for c in dashboard.tabs[0].caption)
+    assert not dashboard.text_input  # a hosted visitor cannot change the model
+    assert any("fixed here" in m.value for m in settings_tab.markdown)
+
+
+def test_a_seed_set_in_settings_changes_the_run(dashboard: AppTest) -> None:
+    dashboard.number_input(key="n").set_value(3)
+    dashboard.number_input(key="seed").set_value(7).run()
+    assert any("3 news items, seed 7" in c.value for c in dashboard.tabs[0].caption)
+    dashboard.button(key="run").click().run()
+    assert not dashboard.exception
+    assert {m.label: m.value for m in dashboard.metric}[
+        "Overall direction correct"
+    ].endswith("/3")
 
 
 def test_a_run_shows_every_item_and_the_score(
@@ -151,7 +181,7 @@ def test_the_fake_model_runs_without_a_key_and_says_it_is_fake(
 
 TEST_KEY = "sk-ant-test-gate-key"
 REAL_LABEL = "langgraph"
-REAL_SHOWN = "LLM analyst (LangGraph, paid API)"  # how the radio shows it
+REAL_SHOWN = "LLM analyst with Claude"  # how the radio shows it
 CODE_ENTRY = "access_code_entry"
 CODE = "correct-horse-battery"
 
@@ -240,9 +270,7 @@ def test_the_right_code_unlocks_the_real_llm_up_to_the_session_cap(
     assert not any(
         t.key == CODE_ENTRY for t in at.sidebar.text_input
     )  # box gone once unlocked
-    assert not any(
-        t.key == "model" for t in at.sidebar.text_input
-    )  # the model is fixed
+    assert not any(t.key == "model" for t in at.text_input)  # the model is fixed
     sidebar_text = " ".join(s.value for s in at.sidebar.success)
     assert "3 of 3" in sidebar_text
     assert CODE not in sidebar_text
@@ -276,7 +304,7 @@ def test_credsim_ui_on_localhost_offers_the_real_llm_without_a_code_or_a_cap(
         monkeypatch, tmp_path, trusted=True, env={"ANTHROPIC_API_KEY": TEST_KEY}
     )
     assert at.sidebar.radio(key="analyst").value == REAL_LABEL
-    assert any(t.key == "model" for t in at.sidebar.text_input)
+    assert any(t.key == "model" for t in at.tabs[3].text_input)  # in Settings
     assert not any(t.key == CODE_ENTRY for t in at.sidebar.text_input)
 
 
