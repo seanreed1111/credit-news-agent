@@ -1,0 +1,10 @@
+# Streamlit settings for a hosted dashboard (docs/deployment-plan.md, step 3). Streamlit Community Cloud
+# reads this file from the repository root. `credsim ui` passes the same options as flags locally.
+# Never put secrets here: they go in the host's Secrets box, or .streamlit/secrets.toml (git-ignored).
+
+[browser]
+gatherUsageStats = false
+
+[client]
+# Visitors see the error type, not a traceback. The terminal and the host's log still have it all.
+showErrorDetails = "type"

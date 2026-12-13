@@ -13,6 +13,7 @@ a gated session needs the demo access code to see it, may not change the model, 
 from __future__ import annotations
 
 import sys
+import threading
 from dataclasses import dataclass
 
 import streamlit as st
@@ -106,6 +107,17 @@ def _direction(direction: str | None) -> str:
 
 def _unlocked() -> bool:
     return st.session_state.get(UNLOCKED) is True
+
+
+@st.cache_resource
+def _run_lock() -> threading.Lock:
+    """One lock for the whole server process, shared by every visitor's session.
+
+    ``app.simulate`` and ``app.assess_story`` set up structlog globally for the length of a run
+    (``credsim.observability.logging.logging_to``), so two runs at once would swap each other's log
+    setup. Runs take their turn instead; keyword and fake runs take well under a second.
+    """
+    return threading.Lock()
 
 
 def _check_code(expected: SecretStr) -> None:
@@ -270,7 +282,8 @@ def _run_tab(base: Settings, choice: _Choice) -> None:
             progress.progress(len(collected) / settings.n, text=result.item.headline)
 
         try:
-            summary = app.simulate(settings, on_item=collect)
+            with _run_lock():
+                summary = app.simulate(settings, on_item=collect)
         except ConfigurationError as error:
             progress.empty()
             st.error(str(error))
@@ -296,7 +309,9 @@ def _run_tab(base: Settings, choice: _Choice) -> None:
     caption = f"Run {summary.run_id} · analyst={summary.analyst}"
     if summary.model is not None:
         caption += f" · model={summary.model}"
-    if summary.results is not None:
+    if (
+        summary.results is not None and not choice.gated
+    ):  # a visitor never sees server paths
         caption += f" · saved to {summary.results}"
     st.caption(caption)
     for result in last.results:
@@ -323,7 +338,7 @@ def _story_tab(base: Settings, choice: _Choice) -> None:
             update={"analyst": choice.analyst, "model": choice.model}
         )
         try:
-            with st.spinner("Assessing…"):
+            with st.spinner("Assessing…"), _run_lock():
                 st.session_state["story_result"] = _LastStory(
                     app.assess_story(settings, text), app.model_name(settings)
                 )

@@ -45,6 +45,30 @@ jobs:
       - name: pytest
         run: uv run pytest
 
+  # The dashboard boots from a clean `uv sync --locked` and answers its health check, started the way
+  # Streamlit Community Cloud starts it (docs/deployment-plan.md, step 4). No key, no access code.
+  ui-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          enable-cache: false
+      - name: uv sync
+        run: uv sync --locked
+      - name: Start the dashboard and check its health endpoint
+        run: |
+          uv run streamlit run src/credsim/ui/dashboard.py --server.headless true --server.port 8501 &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://localhost:8501/_stcore/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+
   architecture:
     runs-on: ubuntu-latest
     steps:

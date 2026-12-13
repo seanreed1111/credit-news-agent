@@ -278,3 +278,26 @@ def test_credsim_ui_on_localhost_offers_the_real_llm_without_a_code_or_a_cap(
     assert at.sidebar.radio(key="analyst").value == REAL_LABEL
     assert any(t.key == "model" for t in at.sidebar.text_input)
     assert not any(t.key == CODE_ENTRY for t in at.sidebar.text_input)
+
+
+def test_a_hosted_run_does_not_show_where_the_server_saved_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    at = open_dashboard(monkeypatch, tmp_path)
+    at.number_input(key="n").set_value(2)
+    at.button(key="run").click().run()
+    assert not at.exception
+    captions = [c.value for c in at.caption if c.value.startswith("Run ")]
+    assert captions
+    assert not any("saved to" in c for c in captions)
+    assert not any(str(tmp_path) in c for c in captions)
+
+
+def test_a_local_run_shows_where_it_was_saved(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    at = open_dashboard(monkeypatch, tmp_path, trusted=True)
+    at.number_input(key="n").set_value(2)
+    at.button(key="run").click().run()
+    assert not at.exception
+    assert any("saved to" in c.value for c in at.caption)

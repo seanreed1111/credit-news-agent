@@ -21,7 +21,8 @@ def streamlit_args(command: UiCommand) -> list[str]:
     (``TRUSTED_LOCAL_ARG`` after ``--``) and offers the paid analyst without the demo access code. On any
     other address it is gated like a public deployment (``credsim.ui.access``).
     """
-    trusted = ["--", TRUSTED_LOCAL_ARG] if is_loopback(command.address) else []
+    local = is_loopback(command.address)
+    trusted = ["--", TRUSTED_LOCAL_ARG] if local else []
     return [
         "run",
         str(DASHBOARD),
@@ -35,6 +36,9 @@ def streamlit_args(command: UiCommand) -> list[str]:
         "false",
         "--browser.gatherUsageStats",
         "false",
+        # .streamlit/config.toml hides tracebacks from visitors; the owner's own machine shows them all.
+        "--client.showErrorDetails",
+        "full" if local else "type",
         *trusted,
     ]
 

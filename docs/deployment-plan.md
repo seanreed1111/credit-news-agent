@@ -76,7 +76,7 @@ flowchart LR
 
 Nothing new runs in the cloud: it is the same one-process design as the local demo
 ([`docs/running-locally.md`](running-locally.md), section 1). The dashboard reads every setting through
-`Settings()` ([`src/credsim/ui/dashboard.py::95`](../src/credsim/ui/dashboard.py#L95)), the
+`Settings()` ([`src/credsim/ui/dashboard.py::96`](../src/credsim/ui/dashboard.py#L96)), the
 pydantic-settings class in [`src/credsim/settings.py::27`](../src/credsim/settings.py#L27) that reads
 the environment with the `CREDSIM_` prefix; it never reads `st.secrets` itself. Community Cloud gets the
 values into the environment: in Streamlit 1.68.0, `web/bootstrap.py` parses the Secrets box when the
@@ -128,7 +128,7 @@ What the build uses, and what to keep true:
 | Lock file | `uv.lock` (root) | CI already runs `uv sync --locked`, so a stale lock fails CI before it reaches the host |
 | Python | 3.12, chosen in the deploy dialog | `requires-python = ">=3.12"`; 3.12 is also Community Cloud's default |
 | Seed book | `seed/*.yaml`, read relative to the working folder | Community Cloud runs apps from the repository root (step 6 checks it), so the default `book_dir = "seed"` ([`src/credsim/settings.py::50`](../src/credsim/settings.py#L50)) works. The wheel leaves `seed/` out on purpose ([`pyproject.toml`](../pyproject.toml), `[tool.hatch.build.targets.sdist]`), which is fine because every host here deploys a checkout, not a wheel |
-| Streamlit config | new `.streamlit/config.toml` (step 3 in section 6) | `credsim ui` passes its options as flags ([`src/credsim/ui/launch.py::17`](../src/credsim/ui/launch.py#L17)); on Community Cloud nobody passes flags, so the same options go in the config file |
+| Streamlit config | `.streamlit/config.toml` (step 3 in section 6) | `credsim ui` passes its options as flags ([`src/credsim/ui/launch.py::17`](../src/credsim/ui/launch.py#L17)); on Community Cloud nobody passes flags, so the same options go in the config file |
 
 Making the wheel self-contained (seed data as package data read with `importlib.resources`) would only
 matter for a `pip install credsim` user, and no host here needs it. Leave it for later.
@@ -168,7 +168,7 @@ people do.
   0 to 200) to the model ([`src/credsim/settings.py::90`](../src/credsim/settings.py#L90),
   [`src/credsim/ui/access.py::56`](../src/credsim/ui/access.py#L56)). A run that would go over is
   refused before anything is called, with a message saying how many are left and that the fake model is
-  free ([`src/credsim/ui/dashboard.py::195`](../src/credsim/ui/dashboard.py#L195)). The sidebar shows
+  free ([`src/credsim/ui/dashboard.py::207`](../src/credsim/ui/dashboard.py#L207)). The sidebar shows
   what is left. A gated session cannot change the model name either.
 - **The default.** `demo_default_analyst` (default `fake`) is what a gated visitor starts on
   ([`src/credsim/settings.py::96`](../src/credsim/settings.py#L96)).
@@ -202,62 +202,33 @@ Built and on `main`: the fake default, the access code, the per-session cap, the
 `Settings`, and tests for each (`src/credsim/ui/tests/test_access.py`, the gate tests in
 `src/credsim/ui/tests/test_dashboard.py`). See [section 5](#5-the-api-key-on-a-public-page).
 
-### Step 3: hosting hardening (Claude, one commit, test first)
+### Step 3: hosting hardening (done)
 
-- Serialize runs in the dashboard with one process-wide `threading.Lock` around `app.simulate` and
-  `app.assess_story`. `logging_to` calls `structlog.configure` globally
+On `main`, tested:
+
+- Runs take turns across the whole server: one process-wide `threading.Lock`, held with
+  `st.cache_resource` so every visitor's session shares it
+  ([`src/credsim/ui/dashboard.py::113`](../src/credsim/ui/dashboard.py#L113)), around `app.simulate`
+  and `app.assess_story`. `logging_to` calls `structlog.configure` globally
   ([`src/credsim/observability/logging.py::26`](../src/credsim/observability/logging.py#L26)), so two
-  visitors running at once would swap each other's log setup. Keyword and fake runs take well under a
-  second, so the lock costs nothing visible. Configuring structlog once per process is the cleaner fix
-  and can come later.
-- In a gated session, leave out the "saved to <path>" caption
-  ([`src/credsim/ui/dashboard.py::300`](../src/credsim/ui/dashboard.py#L300)), which shows server paths.
-- Add `.streamlit/config.toml` at the repository root (Community Cloud reads it from there):
+  runs at once would swap each other's log setup. Keyword and fake runs take well under a second; a
+  real-LLM run of 10 items makes another visitor wait for it. Configuring structlog once per process is
+  the cleaner fix and can come later (step 7).
+- A gated session no longer shows the "saved to <path>" caption
+  ([`src/credsim/ui/dashboard.py::315`](../src/credsim/ui/dashboard.py#L315)), so visitors never see
+  server paths.
+- [`.streamlit/config.toml`](../.streamlit/config.toml) at the repository root turns off usage
+  statistics and shows visitors only the error type, not a traceback. `credsim ui` on localhost passes
+  `--client.showErrorDetails full`, which overrides the file, so tracebacks still show on Sean's own
+  machine. `.streamlit/secrets.toml` stays in `.gitignore`.
 
-  ```toml
-  [browser]
-  gatherUsageStats = false
+### Step 4: a CI smoke job (done)
 
-  [client]
-  # Visitors see the error type, not a traceback. The terminal and the host's log still have it all.
-  showErrorDetails = "type"
-  ```
-
-  `.streamlit/secrets.toml` is already in `.gitignore`; keep it that way.
-
-### Step 4: a CI smoke job (Claude)
-
-Add a `ui-smoke` job to [`.github/workflows/checks.yml`](../.github/workflows/checks.yml) that proves the
-server boots from a clean `uv sync --locked`, the way the host will build it:
-
-```yaml
-  ui-smoke:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.15"
-          enable-cache: false
-      - name: uv sync
-        run: uv sync --locked
-      - name: Start the dashboard the way a host does and check its health endpoint
-        run: |
-          uv run streamlit run src/credsim/ui/dashboard.py --server.headless true --server.port 8501 &
-          for _ in $(seq 1 30); do
-            if curl -fsS http://localhost:8501/_stcore/health; then exit 0; fi
-            sleep 2
-          done
-          exit 1
-```
-
-It inherits the workflow's `permissions: contents: read`, has no secrets, uses the same pinned actions
-as the other jobs, and stays zizmor-clean. Run `zizmor` locally (1.33.1) before pushing.
-
-Then commit steps 3 and 4 together, push to `main`, and wait for CI to pass.
+The `ui-smoke` job in [`.github/workflows/checks.yml`](../.github/workflows/checks.yml) runs a clean
+`uv sync --locked`, starts `streamlit run src/credsim/ui/dashboard.py` headless (no key, no code, the
+way Community Cloud starts it), and fails unless `/_stcore/health` answers within a minute. It inherits
+`permissions: contents: read`, has no secrets, uses the same pinned actions as the other jobs, and is
+zizmor-clean (1.33.1).
 
 ### Step 5: Sean creates the demo key and the app (Sean, about ten minutes)
 
@@ -309,7 +280,8 @@ save, and reboot the app so every setting is read fresh.
 
 ### Step 7: later, only if wanted
 
-- Configure structlog once per process and drop the lock from step 3.
+- Configure structlog once per process and drop the lock from step 3, so a real-LLM run never makes
+  another visitor wait.
 - A cap across all sessions (for example per day), kept somewhere that survives a restart. Today the
   Console's monthly limit plays that part.
 

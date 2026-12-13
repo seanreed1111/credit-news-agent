@@ -38,6 +38,7 @@ def test_the_defaults_serve_on_localhost_8501_with_usage_stats_and_the_email_pro
         "--server.headless": "false",
         "--server.showEmailPrompt": "false",
         "--browser.gatherUsageStats": "false",
+        "--client.showErrorDetails": "full",  # tracebacks for the owner
     }
 
 
@@ -76,3 +77,7 @@ def test_any_other_address_is_gated_like_a_public_deployment(address: str) -> No
     args = launch.streamlit_args(UiCommand(address=address))
     assert TRUSTED_LOCAL_ARG not in args
     assert "--" not in args
+    pairs = dict(zip(args[2::2], args[3::2], strict=True))
+    assert (
+        pairs["--client.showErrorDetails"] == "type"
+    )  # visitors see the error type only
