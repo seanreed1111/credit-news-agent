@@ -13,6 +13,10 @@ ground-truth label, so the analyst can be scored against a baseline.
 companies and countries are real names, but the facilities, amounts and ratings are invented and are not
 real lending data. Nothing here describes a real bank's exposure.
 
+**Live demo:** [credit-risk-agent-demo.streamlit.app](https://credit-risk-agent-demo.streamlit.app),
+free to try with the fake LLM analyst and the keyword baseline. The real LLM analyst needs an access
+code; ask the author for one.
+
 ## Quick start
 
 ```bash
@@ -68,6 +72,9 @@ variables and `.env`; see `uv run credsim run --help`.
 
 ## Dashboard
 
+Try it online at [credit-risk-agent-demo.streamlit.app](https://credit-risk-agent-demo.streamlit.app)
+(it may take a moment to wake up), or run it yourself:
+
 ```bash
 uv sync
 uv run credsim ui
@@ -88,8 +95,8 @@ keyword baseline has not been checked in; it costs money, so it is left to the d
 
 - [`docs/running-locally.md`](docs/running-locally.md): how to start the dashboard and the CLI for a
   local demo.
-- [`docs/deployment-plan.md`](docs/deployment-plan.md): the plan for a free public demo on Streamlit
-  Community Cloud (not deployed yet), with no API key on the server.
+- [`docs/deployment-plan.md`](docs/deployment-plan.md): how the free public demo on Streamlit
+  Community Cloud is set up, with the real LLM behind an access code and a per-session cap.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how the code is put together.
 - [`docs/intent.md`](docs/intent.md): the v0 intent, the smallest end-to-end version.
 - [`docs/future-work/intent.md`](docs/future-work/intent.md): the full design for later versions,

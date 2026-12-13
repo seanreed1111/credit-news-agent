@@ -2,8 +2,9 @@
 
 How to package credsim and put the Streamlit dashboard on a free host, so anyone with the link can try
 it without installing anything, and people Sean gives an access code to can see the real LLM analyst
-without being able to run up his Anthropic bill. This is a plan: nothing here has been deployed yet. The
-access-code gate it relies on is already on `main`. [Section 6](#6-execution-steps) is written so the next session can
+without being able to run up his Anthropic bill. **Deployed on 2026-12-13** at
+[credit-risk-agent-demo.streamlit.app](https://credit-risk-agent-demo.streamlit.app), following this
+plan. [Section 6](#6-execution-steps) is written so the next session can
 carry it out step by step.
 
 Host facts were checked on each host's own pages on **2026-12-13**. Free tiers change often, so check the
