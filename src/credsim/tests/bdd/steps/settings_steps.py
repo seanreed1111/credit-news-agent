@@ -30,6 +30,9 @@ ENV_NAMES = [
             "CCF_CANCELLABLE",
             "NEUTRAL_BAND",
             "ANTHROPIC_API_KEY",
+            "DEMO_ACCESS_CODE",
+            "DEMO_REAL_ITEM_LIMIT",
+            "DEMO_DEFAULT_ANALYST",
         )
     ),
 ]

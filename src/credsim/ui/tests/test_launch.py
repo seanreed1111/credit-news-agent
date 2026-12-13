@@ -10,6 +10,7 @@ from credsim import cli
 from credsim.settings import UiCommand
 from credsim.tests.bdd.steps.settings_steps import clean_environment
 from credsim.ui import launch
+from credsim.ui.access import TRUSTED_LOCAL_ARG
 
 pytestmark = pytest.mark.ui
 
@@ -26,7 +27,11 @@ def test_the_defaults_serve_on_localhost_8501_with_usage_stats_and_the_email_pro
 ):
     args = launch.streamlit_args(UiCommand())
     assert args[:2] == ["run", str(launch.DASHBOARD)]
-    pairs = dict(zip(args[2::2], args[3::2], strict=True))
+    assert args[-2:] == [
+        "--",
+        TRUSTED_LOCAL_ARG,
+    ]  # localhost: the owner's machine, not gated
+    pairs = dict(zip(args[2:-2:2], args[3:-2:2], strict=True))
     assert pairs == {
         "--server.address": "localhost",
         "--server.port": "8501",
@@ -64,3 +69,10 @@ def test_the_port_can_come_from_the_environment(
 def test_a_bad_port_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["ui", "--port", "0"]) == cli.EXIT_USAGE
     assert "port" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("address", ["0.0.0.0", "192.168.1.20", "credsim.example"])
+def test_any_other_address_is_gated_like_a_public_deployment(address: str) -> None:
+    args = launch.streamlit_args(UiCommand(address=address))
+    assert TRUSTED_LOCAL_ARG not in args
+    assert "--" not in args

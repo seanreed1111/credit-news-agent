@@ -148,7 +148,7 @@ There are three choices, in the sidebar and as `--analyst` (or `CREDSIM_ANALYST`
 |---|---|---|---|---|
 | Keyword baseline | `keyword` | no | free | mood words in the headline |
 | LLM analyst, **fake** model | `fake` | no | free | the full three-node LangGraph, with fixed rules of thumb in `adapters/llm/fake_model.py` answering in place of a model |
-| LLM analyst | `langgraph` (default) | yes | paid, one call per item | the full three-node LangGraph and Claude |
+| LLM analyst | `langgraph` (command-line default) | yes | paid, one call per item | the full three-node LangGraph and Claude |
 
 The fake model sits behind the same `LlmClient` seam as the real one, so everything else (prompt,
 forced `record_assessment` call, per-borrower reasons, aggregation by exposure) runs exactly as it does
@@ -181,17 +181,27 @@ open that address yourself. Stop it with **Ctrl+C** in the terminal.
 
 credsim passes Streamlit its own settings: usage statistics off and no first-run email prompt.
 
-If you'd rather call Streamlit directly, this is equivalent:
+If you'd rather call Streamlit directly, this serves the same page:
 
 ```bash
 uv run streamlit run src/credsim/ui/dashboard.py
 ```
 
+Started this way the dashboard is locked like a hosted one (see section 6), so use `credsim ui` for a
+demo with your own key.
+
 ## 6. Using the three tabs
 
-The sidebar picks the analyst. With no key it starts on **Keyword baseline (no key, free)**; with a key
-it starts on **LLM analyst**, and shows the model name, which you can change. **LLM analyst, FAKE model
-(no key, free)** runs the LangGraph analyst with the fake model and labels every result as fake.
+The sidebar picks the analyst. With no key it starts on **LLM analyst, FAKE model (no key, free)**,
+which runs the LangGraph analyst with the fake model and labels every result as fake. With a key, and
+started with `uv run credsim ui` on `localhost`, it starts on **LLM analyst** and shows the model name,
+which you can change.
+
+Started any other way (`streamlit run` directly, `--address 0.0.0.0`, or hosted as in
+`docs/deployment-plan.md`), the dashboard treats the visitor as a stranger: it offers only the keyword
+baseline and the fake model, and the paid analyst appears only after someone types the access code set
+in `CREDSIM_DEMO_ACCESS_CODE` (12 characters or more), and then for at most `CREDSIM_DEMO_REAL_ITEM_LIMIT`
+news items (10 by default) in that browser session. With no code set, it never appears.
 
 - **Simulated run.** Pick how many items and a seed, then **Run**. Each SimWire story (headlines start
   with `[SIMULATED]`) shows the analyst's call on every linked borrower next to the hidden answer, with
@@ -265,7 +275,10 @@ Exit codes: 0 ok, 1 some items failed, 2 a usage or configuration error.
   facts plainly.
 - ✅ Use a small item count (6 to 10) for live LLM runs: each item is one paid call.
 - ❌ Don't put the key on the command line or in a committed file; CI scans the whole history for keys.
-- ❌ Don't serve the dashboard on `0.0.0.0` outside a trusted network: it has no login, and anyone who
-  can reach it can spend your API key.
+- ❌ Don't serve the dashboard on `0.0.0.0` outside a trusted network. It locks the paid analyst behind
+  the access code there, but it has no login, and anyone who learns the code can spend your key up to
+  the per-session cap, session after session.
+- ✅ If you set an access code, make it long and random, keep it in `.env` or the environment, and use a
+  separate demo key with a low spend limit (see `docs/deployment-plan.md`).
 - ❌ Don't present SimWire stories or the book's numbers as real; keep the `[SIMULATED]` label in
   screenshots.

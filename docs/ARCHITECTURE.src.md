@@ -125,6 +125,7 @@ All code is under `src/credsim/`, one installed package, imported absolutely (`f
 | {{src/credsim/cli.py|def main(}} | The `credsim` command: `run` and `ui` | Edge |
 | {{src/credsim/ui/dashboard.py|st.tabs(}} | The Streamlit dashboard: three tabs over `app.py` | Edge |
 | {{src/credsim/ui/tables.py|def borrower_rows(}} | Plain functions that shape the dashboard's tables | Edge |
+| {{src/credsim/ui/access.py|def code_matches(}} | The gate on the paid analyst: access code check, per-session budget, who counts as the local owner | Edge |
 | {{src/credsim/ui/launch.py|def launch(}} | `credsim ui`: starts the Streamlit server on the dashboard | Edge |
 | {{src/credsim/settings.py|class Settings(}} | Every flag, env var and config value | Config |
 | {{src/credsim/observability/logging.py|def logging_to(}} | JSON-lines structlog setup | Observability |
@@ -237,6 +238,8 @@ The shape lives in {{src/credsim/agents/analyst_graph.py|def build_analyst_graph
 ### 4.3 The dashboard
 
 `uv run credsim ui` runs {{src/credsim/ui/launch.py|def launch(}}, which hands `streamlit run ui/dashboard.py` to Streamlit's own CLI in the same process (usage statistics and the first-run email prompt off). Streamlit reruns {{src/credsim/ui/dashboard.py|st.tabs(}} top to bottom on every interaction, building `Settings()` afresh each time, so an edit to `.env` takes effect on the next click. The sidebar picks the analyst: keyword, the LangGraph analyst with the fake model, or the LangGraph analyst with Claude. A result whose `RunSummary.model` (or stored story model) is the fake model gets a "Fake model" notice above it, so a fake call is never mistaken for an LLM's.
+
+**The gate on the paid analyst.** The dashboard can be hosted for strangers (`docs/deployment-plan.md`), so {{src/credsim/ui/access.py|def code_matches(}} and its module decide who may use Claude. `launch.py` passes {{src/credsim/ui/access.py|TRUSTED_LOCAL_ARG = }} after Streamlit's `--` only when it serves on a loopback address; that session is the owner's machine and is not gated. Anything else (Streamlit Community Cloud runs the script itself, a container listens on `0.0.0.0`) is gated: the sidebar offers keyword and fake (starting on `demo_default_analyst`, `fake` by default), and offers the paid analyst only after the visitor types `demo_access_code` into a password box. The check hashes both sides and compares with `hmac.compare_digest`; the box is emptied on every try, the code is never shown or logged, five wrong tries lock the session, and no configured code (or one under 12 characters) keeps the gate shut even with `ANTHROPIC_API_KEY` set. An unlocked session cannot change the model and may send at most `demo_real_item_limit` news items to it ({{src/credsim/ui/access.py|class Budget}}); a run that would go over is refused before anything is called.
 
 ```mermaid
 sequenceDiagram
@@ -390,6 +393,7 @@ erDiagram
 | Results | {{src/credsim/adapters/storage/jsonl_store.py|class JsonlAssessmentStore}} | `runs/<run_id>/assessments.jsonl`, appended per item, one `{"assessment": ..., "truth": ...}` line |
 | Logs | {{src/credsim/observability/logging.py|def logging_to(}} | `logs/credsim.jsonl`, appended |
 | Dashboard results | Streamlit session state | The last run and the last pasted story, for one browser tab; a pasted story is never written to `runs/` |
+| Gate state | Streamlit session state | Whether this browser session is unlocked, its wrong-code count and the paid items it has used; never the code itself |
 
 The run id is `UTC-timestamp-analyst-sSEED-6hex` ({{src/credsim/app.py|def _run_id(}}). Both `runs/` and `logs/` are git-ignored. Money is `Decimal` throughout the exposure code; mix shares are `float`.
 
@@ -407,6 +411,9 @@ The run id is `UTC-timestamp-analyst-sSEED-6hex` ({{src/credsim/app.py|def _run_
 | `ccf_committed`, `ccf_cancellable` | 0.40, 0.10 | Basel III conversion factors on undrawn amounts |
 | `neutral_band` | 0.10 | Net exposure under this share of the total is neutral |
 | `anthropic_api_key` | none | Environment or `.env` only; a `SecretStr`, hidden from `--help` |
+| `demo_access_code` | none | Dashboard only: unlocks the paid analyst for one gated session. Environment or `.env` only; a `SecretStr`, refused as a flag |
+| `demo_real_item_limit` | 10 | Dashboard only: most news items one unlocked session may send to the paid model |
+| `demo_default_analyst` | `fake` | Dashboard only: the analyst a gated session starts on |
 
 Only `settings.py` and `app.py` may read the environment (ruff `TID251` bans `os.environ` and `os.getenv` elsewhere, with per-file ignores in `pyproject.toml`).
 

@@ -80,10 +80,29 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("ANTHROPIC_API_KEY")
     )
 
-    @field_validator("anthropic_api_key", mode="after")
+    # The dashboard's gate on the paid analyst when it is served to other people (src/credsim/ui/access.py).
+    # Environment or .env only (on Streamlit Community Cloud, root-level string keys in the app's Secrets
+    # become environment variables). None of them is a flag of `credsim run`.
+    demo_access_code: CliSuppress[SecretStr | None] = Field(
+        default=None,
+        description="Code that unlocks the paid LLM analyst for one dashboard session. No code: never unlocked.",
+    )
+    demo_real_item_limit: CliSuppress[int] = Field(
+        default=10,
+        ge=0,
+        le=200,
+        description="Most news items one unlocked dashboard session may send to the paid model.",
+    )
+    demo_default_analyst: CliSuppress[AnalystKind] = Field(
+        default="fake",
+        description="The analyst a dashboard visitor starts on. The paid one only once unlocked.",
+    )
+
+    @field_validator("anthropic_api_key", "demo_access_code", mode="after")
     @classmethod
     def _blank_key_is_no_key(cls, key: SecretStr | None) -> SecretStr | None:
-        """``ANTHROPIC_API_KEY=`` (as copied from ``.env.example``) means no key, not an empty one."""
+        """``ANTHROPIC_API_KEY=`` (as copied from ``.env.example``) means no key, not an empty one; the
+        same for the demo access code."""
         if key is None or not key.get_secret_value().strip():
             return None
         return key

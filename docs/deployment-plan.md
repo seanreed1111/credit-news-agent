@@ -1,8 +1,9 @@
 # Deployment plan: a free public demo of the dashboard
 
 How to package credsim and put the Streamlit dashboard on a free host, so anyone with the link can try
-it without installing anything and without spending money on Sean's Anthropic account. This is a plan:
-nothing here has been deployed yet. [Section 6](#6-execution-steps) is written so the next session can
+it without installing anything, and people Sean gives an access code to can see the real LLM analyst
+without being able to run up his Anthropic bill. This is a plan: nothing here has been deployed yet. The
+access-code gate it relies on is already on `main`. [Section 6](#6-execution-steps) is written so the next session can
 carry it out step by step.
 
 Host facts were checked on each host's own pages on **2026-12-13**. Free tiers change often, so check the
@@ -23,23 +24,26 @@ links in [section 9](#9-sources) again before you deploy.
 
 ## 1. Recommendation in one paragraph
 
-**Deploy the dashboard to Streamlit Community Cloud from `main`, with no Anthropic key on the server.**
-It is the only host in the comparison that is free with no card, builds straight from `uv.lock`, sleeps
-only after 12 hours without visitors (not 15 minutes), and has more memory than this app needs. The
-public page offers the fake LLM analyst (the real LangGraph flow with a rule-based model, no key) and the
-keyword baseline, so
-a visitor can see the whole loop and nobody can spend money. Packaging needs no Dockerfile: Community
-Cloud runs `uv sync` against the lock file and starts `src/credsim/ui/dashboard.py`, the same script
-`credsim ui` starts locally. Cost is **$0**. The catches: the app sleeps after 12 idle hours (a visitor
-clicks once to wake it), it is hosted in the US only, disk is not persistent, and the URL is a
-`*.streamlit.app` subdomain.
+**Deploy the dashboard to Streamlit Community Cloud from `main`. Everyone gets the fake LLM analyst by
+default; the real one is offered only to a browser session that types the access code, and only for a
+few news items per session, paid for by a separate demo key with a low monthly spend limit.**
+Community Cloud is the only host in the comparison that is free with no card, builds straight from
+`uv.lock`, sleeps only after 12 hours without visitors (not 15 minutes), and has more memory than this
+app needs. A visitor without the code sees the whole loop on the fake model (the real LangGraph flow
+with a rule-based model) and the keyword baseline, and nothing they do costs money. An employer Sean
+gives the code to can switch to Claude and see real calls, up to the per-session cap. Packaging needs no
+Dockerfile: Community Cloud runs `uv sync` against the lock file and starts
+`src/credsim/ui/dashboard.py`, the same script `credsim ui` starts locally. Hosting costs **$0**; the
+demo key costs at most its monthly limit (for example $10). The key is optional: leave it out and the
+page is fake-only. The catches: the app sleeps after 12 idle hours (a visitor clicks once to wake it),
+it is hosted in the US only, disk is not persistent, and the URL is a `*.streamlit.app` subdomain.
 
 ## 2. What gets deployed
 
 ```mermaid
 flowchart LR
     accTitle: The deployed demo
-    accDescr: Visitors open a streamlit.app URL. Streamlit Community Cloud runs one container built from the GitHub repository's main branch with uv sync. The container runs the Streamlit server and the credsim package in one process, reads the seed book from the checkout, and writes runs and logs to temporary disk. No Anthropic key is configured, so nothing calls the paid API.
+    accDescr: Visitors open a streamlit.app URL. Streamlit Community Cloud runs one container built from the GitHub repository's main branch with uv sync. The container runs the Streamlit server and the credsim package in one process, reads the seed book from the checkout, and writes runs and logs to temporary disk. The Secrets box holds the access code and, optionally, a demo-only Anthropic key; they reach credsim as environment variables. Only a browser session that entered the access code can call the Anthropic API, and only up to its per-session cap.
 
     visitor(["Visitor's browser<br/>https://credsim-demo.streamlit.app"])
     gh[("GitHub<br/>seanreed1111/credit-risk-simulator<br/>branch main")]
@@ -47,31 +51,39 @@ flowchart LR
         build["Build: uv sync from uv.lock<br/>Python 3.12"]
         subgraph proc["One process: streamlit run src/credsim/ui/dashboard.py"]
             st["Streamlit 1.68.0 server"]
-            core["credsim<br/>keyword baseline, fake LLM analyst"]
+            gate{"Access code entered<br/>in this session?"}
+            free["keyword baseline<br/>fake LLM analyst"]
+            real["LLM analyst (Claude)<br/>at most N items per session"]
         end
         seed[("seed/*.yaml<br/>from the checkout")]
         tmp[("/tmp/credsim<br/>runs and logs, wiped on restart")]
-        secrets["Secrets (TOML)<br/>CREDSIM_* settings only<br/>no ANTHROPIC_API_KEY"]
+        secrets["Secrets (TOML)<br/>CREDSIM_DEMO_ACCESS_CODE<br/>ANTHROPIC_API_KEY (demo key, optional)"]
     end
-    api(["Anthropic API"])
+    api(["Anthropic API<br/>demo workspace, monthly spend limit"])
 
     visitor -- "HTTPS + websocket" --> st
     gh -- "push to main redeploys" --> build
     build --> proc
-    st --> core
-    core --> seed
-    core --> tmp
-    secrets -. "root keys become env vars" .-> core
-    core -. "never called: no key on the server" .-x api
+    st --> gate
+    gate -- "no (default)" --> free
+    gate -- "yes" --> real
+    free --> seed
+    real --> seed
+    free --> tmp
+    real --> api
+    secrets -. "root keys become env vars,<br/>read by Settings()" .-> proc
 ```
 
 Nothing new runs in the cloud: it is the same one-process design as the local demo
-([`docs/running-locally.md`](running-locally.md), section 1). The dashboard reads its settings through
-`Settings()` ([`src/credsim/ui/dashboard.py::55`](../src/credsim/ui/dashboard.py#L55)), which reads the
-environment ([`src/credsim/settings.py::32`](../src/credsim/settings.py#L32)). Community Cloud turns
-each root-level string key in the app's Secrets box into an environment variable when the server starts
-(Streamlit 1.68.0 parses secrets in `web/bootstrap.py` before any script runs), so every `CREDSIM_*`
-setting can be set there with no code change.
+([`docs/running-locally.md`](running-locally.md), section 1). The dashboard reads every setting through
+`Settings()` ([`src/credsim/ui/dashboard.py::95`](../src/credsim/ui/dashboard.py#L95)), the
+pydantic-settings class in [`src/credsim/settings.py::27`](../src/credsim/settings.py#L27) that reads
+the environment with the `CREDSIM_` prefix; it never reads `st.secrets` itself. Community Cloud gets the
+values into the environment: in Streamlit 1.68.0, `web/bootstrap.py` parses the Secrets box when the
+server starts, before any script runs, and `runtime/secrets.py` (`_maybe_set_environment_variable`)
+copies every root-level key whose value is a TOML string, integer or float into `os.environ`. TOML
+booleans, and keys inside a `[section]`, are not copied. The Streamlit docs say the same: "the
+root-level secrets are also accessible as environment variables" ([section 9](#9-sources)).
 
 ## 3. Choosing the host
 
@@ -112,37 +124,66 @@ What the build uses, and what to keep true:
 
 | Item | Where | Note |
 |---|---|---|
-| Entrypoint | `src/credsim/ui/dashboard.py` | The same file `credsim ui` runs ([`src/credsim/ui/launch.py::16`](../src/credsim/ui/launch.py#L16)), so local and hosted behave the same |
+| Entrypoint | `src/credsim/ui/dashboard.py` | The same file `credsim ui` runs ([`src/credsim/ui/launch.py::14`](../src/credsim/ui/launch.py#L14)), so local and hosted behave the same |
 | Lock file | `uv.lock` (root) | CI already runs `uv sync --locked`, so a stale lock fails CI before it reaches the host |
 | Python | 3.12, chosen in the deploy dialog | `requires-python = ">=3.12"`; 3.12 is also Community Cloud's default |
 | Seed book | `seed/*.yaml`, read relative to the working folder | Community Cloud runs apps from the repository root (step 6 checks it), so the default `book_dir = "seed"` ([`src/credsim/settings.py::50`](../src/credsim/settings.py#L50)) works. The wheel leaves `seed/` out on purpose ([`pyproject.toml`](../pyproject.toml), `[tool.hatch.build.targets.sdist]`), which is fine because every host here deploys a checkout, not a wheel |
-| Streamlit config | new `.streamlit/config.toml` (step 3 in section 6) | `credsim ui` passes its options as flags ([`src/credsim/ui/launch.py::16`](../src/credsim/ui/launch.py#L16)); on Community Cloud nobody passes flags, so the same options go in the config file |
+| Streamlit config | new `.streamlit/config.toml` (step 3 in section 6) | `credsim ui` passes its options as flags ([`src/credsim/ui/launch.py::17`](../src/credsim/ui/launch.py#L17)); on Community Cloud nobody passes flags, so the same options go in the config file |
 
 Making the wheel self-contained (seed data as package data read with `importlib.resources`) would only
 matter for a `pip install credsim` user, and no host here needs it. Leave it for later.
 
 ## 5. The API key on a public page
 
-A public URL plus a server-side key means anyone can spend Sean's Anthropic credit, one paid call per
-news item, as many times as they like. Today the dashboard picks the LLM analyst by default whenever a
-key is present ([`src/credsim/ui/dashboard.py::70`](../src/credsim/ui/dashboard.py#L70)).
+A public URL plus a server-side key means anyone can spend Anthropic credit, one paid call per news
+item, as often as they like. Sean wants employers to see the real analyst, so "no key on the server" is
+too little. The question is how to let the right people use the key and cap the damage if the wrong
+people do.
 
 | Option | How | Verdict |
 |---|---|---|
-| **A. No key on the server, public demo mode** | Never put `ANTHROPIC_API_KEY` in the host's secrets. A new `public_demo` setting hides the live LLM choice and offers the keyword baseline and the fake LLM analyst; if a key turns up anyway, the page refuses to start | **Recommended.** Nothing on the server can spend money, by construction |
-| B. Visitor brings their own key | A password field in the sidebar; the key lives only in that visitor's session state and goes into `Settings` as a `SecretStr` | Sound, and a later add-on to A. It asks visitors to paste a secret into someone else's app, which few will do for a portfolio demo |
-| C. Server key with a spend cap | Put a key from a dedicated Anthropic Console workspace with a monthly spend limit and rate limits | Caps the damage but still lets strangers burn the whole cap. Use only for a private, password-gated demo |
+| **A. Access code, per-session cap, separate demo key** | The fake analyst is the default. The real one is offered only after a visitor types the access code; that session may then send at most `demo_real_item_limit` items. The key comes from its own Console workspace with a low monthly spend limit | **Recommended, and built.** Strangers can't spend anything; a leaked code can spend only up to the workspace limit, and changing the code or revoking the key ends it |
+| B. No key on the server | Leave `ANTHROPIC_API_KEY` out of the Secrets | Safe, and the gate already behaves this way with no key: fake and keyword only. Use it until the demo key exists, or whenever the code may have leaked |
+| C. Visitor brings their own key | A password field where visitors paste their own key, kept only in their session | Sound, but few employers will paste a secret into someone else's app. Not built |
+| D. Server key, no gate | A capped key behind a public URL | Not sound: strangers use up the cap, and real users then get errors |
 
-**Recommendation: A now.** If Sean later wants visitors to see the live model, add B on top of A. If he
-wants to show the live model himself in an interview, run it locally with his key
-([`docs/running-locally.md`](running-locally.md)). If a server key is ever used (C), make it a key in its
-own Console workspace with a monthly spend limit and per-minute rate limits, set at
-`platform.claude.com/spending/spend-limits` and `.../rate-limits`, so a leak is capped and can be
-revoked without touching other keys.
+**How the gate works** ([`src/credsim/ui/access.py`](../src/credsim/ui/access.py)):
 
-The fake LLM analyst landed on `main` in commit 67ba9e0 (`--analyst fake`, `CREDSIM_ANALYST=fake`): the
-real LangGraph flow with a rule-based model in place of Claude, free and deterministic, with every reason
-labelled "[fake model]". It is the best thing to show a visitor, so the public page defaults to it.
+- **Who is gated.** Everyone except the owner's own `credsim ui` on a loopback address.
+  [`src/credsim/ui/launch.py::17`](../src/credsim/ui/launch.py#L17) adds `-- --trusted-local` to the
+  Streamlit command only for `localhost`, `127.0.0.1` or `::1`
+  ([`src/credsim/ui/access.py::27`](../src/credsim/ui/access.py#L27)). Community Cloud runs the script
+  itself and a container listens on `0.0.0.0`, so both are gated. It fails closed: anything unexpected
+  counts as a stranger.
+- **The code.** `demo_access_code` is a `SecretStr`
+  ([`src/credsim/settings.py::86`](../src/credsim/settings.py#L86)), set only in the environment, `.env`
+  or the host's Secrets. `credsim` refuses it as a command-line flag. Under 12 characters, or not set,
+  and the gate stays shut even with a key
+  ([`src/credsim/ui/access.py::37`](../src/credsim/ui/access.py#L37)).
+- **The check.** Both values are hashed with SHA-256 and compared with `hmac.compare_digest`, so the
+  time taken doesn't depend on how much of the code was right
+  ([`src/credsim/ui/access.py::44`](../src/credsim/ui/access.py#L44)). The box is emptied on every try,
+  the code is never shown, logged or kept in session state, and five wrong tries lock that session.
+- **The cap.** An unlocked session may send at most `demo_real_item_limit` news items (default 10,
+  0 to 200) to the model ([`src/credsim/settings.py::90`](../src/credsim/settings.py#L90),
+  [`src/credsim/ui/access.py::56`](../src/credsim/ui/access.py#L56)). A run that would go over is
+  refused before anything is called, with a message saying how many are left and that the fake model is
+  free ([`src/credsim/ui/dashboard.py::195`](../src/credsim/ui/dashboard.py#L195)). The sidebar shows
+  what is left. A gated session cannot change the model name either.
+- **The default.** `demo_default_analyst` (default `fake`) is what a gated visitor starts on
+  ([`src/credsim/settings.py::96`](../src/credsim/settings.py#L96)).
+
+**What the cap does not stop.** It is per browser session, so someone with the code can open a new tab
+and get another ten items. That is why the key's own monthly spend limit is the real ceiling, and why
+the code should go only to people Sean sends it to. Change the code in the Secrets box to cut everyone
+off; revoke the key in the Console to stop all spending at once.
+
+**The demo key (Sean's steps, in the Anthropic Console).** Create a workspace just for this demo (for
+example `credsim-demo`), set its monthly spend limit low (for example $10) and its rate limits low, and
+create one API key in that workspace. Put it only in the app's Secrets box, never in the repo, `.env`
+in a shared folder, a chat or a screenshot. A leak then costs at most the limit and can be revoked
+without touching any other key. Spend and rate limits are under the workspace's settings in the
+Console ([section 9](#9-sources)).
 
 ## 6. Execution steps
 
@@ -151,43 +192,38 @@ Each step says who does it. Sean does everything that needs his accounts.
 ### Step 1: check the starting point (Claude)
 
 - `git pull` on `main` and confirm CI is green.
-- The dashboard offers `keyword`, `fake` and `langgraph` (the `AnalystKind` literal in
-  [`src/credsim/settings.py`](../src/credsim/settings.py)); step 2 drops `langgraph` in public mode. If
-  that list has changed, filter on "needs a key" rather than on names.
+- The dashboard offers `keyword`, `fake` and `langgraph` (the `AnalystKind` literal at
+  [`src/credsim/settings.py::20`](../src/credsim/settings.py#L20)); the gate treats `langgraph` as the
+  paid one. If that list changes, update `REAL` in `src/credsim/ui/dashboard.py`.
 
-### Step 2: public demo mode (Claude, one commit, test first)
+### Step 2: the access-code gate (done)
 
-- Add `public_demo: bool = False` to `UiCommand` ([`src/credsim/settings.py::104`](../src/credsim/settings.py#L104)),
-  so it reads `CREDSIM_UI_PUBLIC_DEMO`. It belongs with the dashboard's other settings, and
-  pydantic-settings stays the only source of config.
-- In the dashboard, read `UiCommand().public_demo`. When it is true:
-  - offer only the analysts that need no key (keyword and fake), and hide the model box;
-  - if `Settings().anthropic_api_key` is set, show an error and `st.stop()`: a public page with a key
-    is a misconfiguration, not something to work around;
-  - leave out the "saved to <path>" caption, which shows server paths.
+Built and on `main`: the fake default, the access code, the per-session cap, the three settings in
+`Settings`, and tests for each (`src/credsim/ui/tests/test_access.py`, the gate tests in
+`src/credsim/ui/tests/test_dashboard.py`). See [section 5](#5-the-api-key-on-a-public-page).
+
+### Step 3: hosting hardening (Claude, one commit, test first)
+
 - Serialize runs in the dashboard with one process-wide `threading.Lock` around `app.simulate` and
-  `app.assess_story`. `logging_to` calls `structlog.configure` and `structlog.reset_defaults` globally
+  `app.assess_story`. `logging_to` calls `structlog.configure` globally
   ([`src/credsim/observability/logging.py::26`](../src/credsim/observability/logging.py#L26)), so two
   visitors running at once would swap each other's log setup. Keyword and fake runs take well under a
   second, so the lock costs nothing visible. Configuring structlog once per process is the cleaner fix
   and can come later.
-- Tests (Streamlit `AppTest`, marker `ui`): with `CREDSIM_UI_PUBLIC_DEMO=true` the LLM choice is absent;
-  with that and a key set, the page shows the error and runs nothing; a keyword run still scores.
+- In a gated session, leave out the "saved to <path>" caption
+  ([`src/credsim/ui/dashboard.py::300`](../src/credsim/ui/dashboard.py#L300)), which shows server paths.
+- Add `.streamlit/config.toml` at the repository root (Community Cloud reads it from there):
 
-### Step 3: Streamlit config for the hosted server (Claude)
+  ```toml
+  [browser]
+  gatherUsageStats = false
 
-Add `.streamlit/config.toml` at the repository root (Community Cloud reads it from there):
+  [client]
+  # Visitors see the error type, not a traceback. The terminal and the host's log still have it all.
+  showErrorDetails = "type"
+  ```
 
-```toml
-[browser]
-gatherUsageStats = false
-
-[client]
-# Visitors see the error type, not a traceback. The terminal and the host's log still have it all.
-showErrorDetails = "type"
-```
-
-`.streamlit/secrets.toml` is already in `.gitignore`; keep it that way.
+  `.streamlit/secrets.toml` is already in `.gitignore`; keep it that way.
 
 ### Step 4: a CI smoke job (Claude)
 
@@ -208,11 +244,9 @@ server boots from a clean `uv sync --locked`, the way the host will build it:
           enable-cache: false
       - name: uv sync
         run: uv sync --locked
-      - name: Start the dashboard in public demo mode and check its health endpoint
-        env:
-          CREDSIM_UI_PUBLIC_DEMO: "true"
+      - name: Start the dashboard the way a host does and check its health endpoint
         run: |
-          uv run credsim ui --headless true --port 8501 &
+          uv run streamlit run src/credsim/ui/dashboard.py --server.headless true --server.port 8501 &
           for _ in $(seq 1 30); do
             if curl -fsS http://localhost:8501/_stcore/health; then exit 0; fi
             sleep 2
@@ -223,40 +257,61 @@ server boots from a clean `uv sync --locked`, the way the host will build it:
 It inherits the workflow's `permissions: contents: read`, has no secrets, uses the same pinned actions
 as the other jobs, and stays zizmor-clean. Run `zizmor` locally (1.33.1) before pushing.
 
-Then commit steps 2 to 4 together, push to `main`, and wait for CI to pass.
+Then commit steps 3 and 4 together, push to `main`, and wait for CI to pass.
 
-### Step 5: Sean creates the app (Sean, about five minutes)
+### Step 5: Sean creates the demo key and the app (Sean, about ten minutes)
 
-1. Go to `share.streamlit.io`, sign in with GitHub and allow Streamlit's GitHub app. A public repo needs
-   only the default scopes.
-2. **Create app**, then deploy from GitHub: repository `seanreed1111/credit-risk-simulator`, branch
-   `main`, file path `src/credsim/ui/dashboard.py`, App URL for example `credsim-demo`.
-3. **Advanced settings**: Python **3.12**. In **Secrets**, paste exactly this, as strings (Streamlit
-   promotes only strings and numbers to environment variables, not TOML booleans):
+1. **Anthropic Console** (skip for a fake-only page): create a workspace for the demo, set a low monthly
+   spend limit (for example $10) and low rate limits, and create one API key in it. Copy it straight
+   into step 4 below; don't save it anywhere else.
+2. Pick an access code: 12 characters or more, random, used nowhere else (a password manager's
+   generator is fine). This is what you send to an employer.
+3. Go to `share.streamlit.io`, sign in with GitHub and allow Streamlit's GitHub app. A public repo needs
+   only the default scopes. **Create app**, then deploy from GitHub: repository
+   `seanreed1111/credit-risk-simulator`, branch `main`, file path `src/credsim/ui/dashboard.py`, App URL
+   for example `credsim-demo`.
+4. **Advanced settings**: Python **3.12**. In **Secrets**, paste this at the top level (no `[section]`
+   header), with every value in quotes:
 
    ```toml
-   CREDSIM_UI_PUBLIC_DEMO = "true"
-   CREDSIM_ANALYST = "fake"
+   # The demo key from step 1. Leave this line out for a fake-only page.
+   ANTHROPIC_API_KEY = "sk-ant-..."
+   # The code from step 2. Without it, nobody can reach the real analyst.
+   CREDSIM_DEMO_ACCESS_CODE = "<12 or more random characters>"
+   # Most news items one unlocked browser session may send to Claude.
+   CREDSIM_DEMO_REAL_ITEM_LIMIT = "10"
+   # What a visitor starts on: "fake" or "keyword".
+   CREDSIM_DEMO_DEFAULT_ANALYST = "fake"
+   # Throwaway disk.
    CREDSIM_RUNS_DIR = "/tmp/credsim/runs"
    CREDSIM_LOG_FILE = "/tmp/credsim/logs/credsim.jsonl"
    ```
 
-   Do not add `ANTHROPIC_API_KEY`.
-4. **Deploy**, then send Claude the URL.
+   Strings, integers and floats all become environment variables; booleans do not. Quoting everything
+   keeps it simple.
+5. **Deploy**, then send Claude the URL (not the code or the key).
 
-### Step 6: verify the live page (Claude)
+To change the code or the cap later, edit the Secrets box under **Manage app → Settings → Secrets**,
+save, and reboot the app so every setting is read fresh.
+
+### Step 6: verify the live page (Claude, then Sean)
 
 - `GET https://<name>.streamlit.app/` loads, and the build log shows `uv-sync` with `uv.lock`.
 - Portfolio tab lists the six borrowers. If it says the book is missing, the working folder is not the
   repository root: add `CREDSIM_BOOK_DIR` with the absolute path the build log shows, plus `/seed`.
-- Simulated run with seed 42 matches `uv run credsim run --analyst keyword --n 6 --seed 42` locally.
-- Assess a story works with the keyword and fake analysts; the sidebar has no live LLM choice.
+- Simulated run with seed 42 on the keyword baseline matches
+  `uv run credsim run --analyst keyword --n 6 --seed 42` locally.
+- The sidebar starts on the fake model and offers no real LLM until the code is entered; a wrong code is
+  refused. (Claude checks this without the code.)
+- Sean enters the code, runs a few items with Claude, and sees the remaining count drop and the run
+  refused past the cap.
 - Add a "Live demo" link to the README's Dashboard section and push.
 
 ### Step 7: later, only if wanted
 
-- Bring-your-own-key (option B in section 5), on top of public demo mode.
-- Configure structlog once per process and drop the lock from step 2.
+- Configure structlog once per process and drop the lock from step 3.
+- A cap across all sessions (for example per day), kept somewhere that survives a restart. Today the
+  Console's monthly limit plays that part.
 
 ## 7. Storage, logs and CI
 
@@ -272,7 +327,7 @@ versions of the spec, not to this demo.
 
 **Deploys.** Community Cloud redeploys on every push to `main`, so there is no deploy workflow to write.
 CI guards what reaches it: the existing `ruff`, `tests`, `architecture`, `git-secrets` and `zizmor` jobs
-plus the new `ui-smoke`. Branch protection on `main` (an open item already) would make "CI green before
+plus the new `ui-smoke`. The gate itself is covered by the `tests` job. Branch protection on `main` (an open item already) would make "CI green before
 it goes live" a rule rather than a habit; recommended, not required.
 
 **Why no GitHub Action deploys.** A deploy action would need a host token stored as a repository secret,
@@ -314,7 +369,6 @@ ENV PATH="/app/.venv/bin:$PATH" \
     CREDSIM_UI_ADDRESS=0.0.0.0 \
     CREDSIM_UI_PORT=8501 \
     CREDSIM_UI_HEADLESS=true \
-    CREDSIM_UI_PUBLIC_DEMO=true \
     CREDSIM_RUNS_DIR=/tmp/credsim/runs \
     CREDSIM_LOG_FILE=/tmp/credsim/logs/credsim.jsonl
 USER credsim
@@ -326,6 +380,9 @@ CMD ["credsim", "ui"]
 
 On Render: new Web Service from the repo, runtime Docker, instance type Free, health check path
 `/_stcore/health`, and set `CREDSIM_UI_PORT` to the port Render assigns (its `PORT`, 10000 by default).
+Set `CREDSIM_DEMO_ACCESS_CODE` and, if wanted, `ANTHROPIC_API_KEY` as Render environment variables
+(marked secret), never in the Dockerfile. The container listens on `0.0.0.0`, so the dashboard is gated
+exactly as on Community Cloud.
 Add a `.dockerignore` (`.venv`, `.git`, `runs`, `logs`, `.env`) so local files never reach the image.
 The same image runs on any other host in section 3 if a card is ever fine.
 
@@ -356,6 +413,9 @@ Checked 2026-12-13 unless noted.
 - Fly.io and Railway free terms (side-by-side, checked 2026-12-02): https://flaviocopes.com/hosting-free-tiers/
 - Anthropic workspace spend and rate limits:
   https://platform.claude.com/docs/en/manage-claude/workspaces
+- Streamlit 1.68.0 source, read from the installed package: `streamlit/web/bootstrap.py` (secrets parsed
+  at server start) and `streamlit/runtime/secrets.py` (`_maybe_set_environment_variable`: str, int and
+  float only)
 
 Versions referenced: Python 3.12, uv 0.13.15 (CI), Streamlit 1.68.0, LangGraph 1.3.3,
 langchain-anthropic 1.9.1, langchain-core 1.9.4, pydantic 2.14.4, pydantic-settings 2.16.4, structlog
@@ -363,15 +423,23 @@ langchain-anthropic 1.9.1, langchain-core 1.9.4, pydantic 2.14.4, pydantic-setti
 
 ## 10. Dos and don'ts
 
-✅ Keep `ANTHROPIC_API_KEY` out of every public host's secrets; public demo mode refuses to start if one
-is there.
+✅ Keep the fake LLM analyst as the public default, and the real one behind the access code.
+
+✅ Use a demo-only key from its own Console workspace, with a low monthly spend limit and low rate
+limits; that limit is the real ceiling on cost.
+
+✅ Keep the key and the access code only in the host's Secrets box (and `.env` locally); send the code
+only to people you choose.
+
+✅ Make the code 12 characters or more and random; change it in Secrets when you want everyone cut off,
+and revoke the key in the Console to stop spending at once.
+
+✅ Put secrets at the top level of the Secrets box and quote every value, so Streamlit turns them into
+environment variables for `Settings()`.
 
 ✅ Deploy from `main` with the host's own auto-deploy, and let CI (including `ui-smoke`) gate `main`.
 
 ✅ Keep `uv.lock` the single source of dependencies; CI's `uv sync --locked` catches a stale lock.
-
-✅ Write secret values as TOML strings (`"true"`, not `true`), so Streamlit turns them into environment
-variables.
 
 ✅ Point `runs/` and `logs/` at `/tmp` on a host, and treat them as throwaway.
 
@@ -379,10 +447,18 @@ variables.
 
 ✅ Re-check each host's free terms on its own page before deploying; they move.
 
+❌ Don't put a key behind a public URL without the access code: strangers would use up the cap.
+
+❌ Don't reuse a personal or work key for the demo, or a code you use anywhere else.
+
+❌ Don't commit the key or the code, pass them as flags, or put them in a screenshot or a chat.
+
+❌ Don't read secrets with `st.secrets` in the dashboard; `Settings()` is the one source of config.
+
+❌ Don't treat the per-session cap as a budget: a new tab is a new session.
+
 ❌ Don't add a `requirements.txt` next to `uv.lock`: two dependency lists drift, and the host may pick the
 wrong one.
-
-❌ Don't put a server-side key behind a public URL, even with a spend cap; strangers can use up the cap.
 
 ❌ Don't add a deploy workflow with a host token when the host deploys from `main` on its own.
 

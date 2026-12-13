@@ -125,10 +125,11 @@ All code is under `src/credsim/`, one installed package, imported absolutely (`f
 | [`src/credsim/agents/nodes/assess.py::28`](../src/credsim/agents/nodes/assess.py#L28) | The one node that calls the model | Agents |
 | [`src/credsim/agents/prompts.py::39`](../src/credsim/agents/prompts.py#L39) | System prompt and per-item request | Agents |
 | [`src/credsim/app.py::136`](../src/credsim/app.py#L136) | Composition root, run loop, pasted-story assessment and the book view | Root |
-| [`src/credsim/cli.py::64`](../src/credsim/cli.py#L64) | The `credsim` command: `run` and `ui` | Edge |
-| [`src/credsim/ui/dashboard.py::255`](../src/credsim/ui/dashboard.py#L255) | The Streamlit dashboard: three tabs over `app.py` | Edge |
+| [`src/credsim/cli.py::69`](../src/credsim/cli.py#L69) | The `credsim` command: `run` and `ui` | Edge |
+| [`src/credsim/ui/dashboard.py::389`](../src/credsim/ui/dashboard.py#L389) | The Streamlit dashboard: three tabs over `app.py` | Edge |
 | [`src/credsim/ui/tables.py::30`](../src/credsim/ui/tables.py#L30) | Plain functions that shape the dashboard's tables | Edge |
-| [`src/credsim/ui/launch.py::34`](../src/credsim/ui/launch.py#L34) | `credsim ui`: starts the Streamlit server on the dashboard | Edge |
+| [`src/credsim/ui/access.py::44`](../src/credsim/ui/access.py#L44) | The gate on the paid analyst: access code check, per-session budget, who counts as the local owner | Edge |
+| [`src/credsim/ui/launch.py::42`](../src/credsim/ui/launch.py#L42) | `credsim ui`: starts the Streamlit server on the dashboard | Edge |
 | [`src/credsim/settings.py::27`](../src/credsim/settings.py#L27) | Every flag, env var and config value | Config |
 | [`src/credsim/observability/logging.py::22`](../src/credsim/observability/logging.py#L22) | JSON-lines structlog setup | Observability |
 | [`src/credsim/tests/fakes.py::77`](../src/credsim/tests/fakes.py#L77) | In-memory fakes for every Protocol | Test support |
@@ -216,7 +217,7 @@ sequenceDiagram
 
 Walking the code:
 
-1. [`src/credsim/cli.py::64`](../src/credsim/cli.py#L64) forces UTF-8 output (the printout has check marks and a Windows pipe defaults to ANSI), refuses an API key given as a flag, and parses with `CliApp.run`. It returns exit code 0 ok, 1 when some items failed, 2 for bad usage or configuration.
+1. [`src/credsim/cli.py::69`](../src/credsim/cli.py#L69) forces UTF-8 output (the printout has check marks and a Windows pipe defaults to ANSI), refuses an API key given as a flag, and parses with `CliApp.run`. It returns exit code 0 ok, 1 when some items failed, 2 for bad usage or configuration.
 2. [`src/credsim/app.py::136`](../src/credsim/app.py#L136) builds everything **before** it writes anything, so a missing key or a typo in the seed fails fast ([`src/credsim/app.py::152`](../src/credsim/app.py#L152)).
 3. The loop wraps each item in `bound_contextvars(item_id=...)` and a broad `except Exception` ([`src/credsim/app.py::176`](../src/credsim/app.py#L176)). One bad item becomes an `item_failed` log line with a traceback and a "failed" row, and counts as wrong in the accuracy line.
 4. [`src/credsim/app.py::406`](../src/credsim/app.py#L406) asks the analyst, then asks the source for the truth. A missing truth raises `LookupError` rather than scoring against nothing.
@@ -239,7 +240,9 @@ The shape lives in [`src/credsim/agents/analyst_graph.py::24`](../src/credsim/ag
 
 ### 4.3 The dashboard
 
-`uv run credsim ui` runs [`src/credsim/ui/launch.py::34`](../src/credsim/ui/launch.py#L34), which hands `streamlit run ui/dashboard.py` to Streamlit's own CLI in the same process (usage statistics and the first-run email prompt off). Streamlit reruns [`src/credsim/ui/dashboard.py::255`](../src/credsim/ui/dashboard.py#L255) top to bottom on every interaction, building `Settings()` afresh each time, so an edit to `.env` takes effect on the next click. The sidebar picks the analyst: keyword, the LangGraph analyst with the fake model, or the LangGraph analyst with Claude. A result whose `RunSummary.model` (or stored story model) is the fake model gets a "Fake model" notice above it, so a fake call is never mistaken for an LLM's.
+`uv run credsim ui` runs [`src/credsim/ui/launch.py::42`](../src/credsim/ui/launch.py#L42), which hands `streamlit run ui/dashboard.py` to Streamlit's own CLI in the same process (usage statistics and the first-run email prompt off). Streamlit reruns [`src/credsim/ui/dashboard.py::389`](../src/credsim/ui/dashboard.py#L389) top to bottom on every interaction, building `Settings()` afresh each time, so an edit to `.env` takes effect on the next click. The sidebar picks the analyst: keyword, the LangGraph analyst with the fake model, or the LangGraph analyst with Claude. A result whose `RunSummary.model` (or stored story model) is the fake model gets a "Fake model" notice above it, so a fake call is never mistaken for an LLM's.
+
+**The gate on the paid analyst.** The dashboard can be hosted for strangers (`docs/deployment-plan.md`), so [`src/credsim/ui/access.py::44`](../src/credsim/ui/access.py#L44) and its module decide who may use Claude. `launch.py` passes [`src/credsim/ui/access.py::21`](../src/credsim/ui/access.py#L21) after Streamlit's `--` only when it serves on a loopback address; that session is the owner's machine and is not gated. Anything else (Streamlit Community Cloud runs the script itself, a container listens on `0.0.0.0`) is gated: the sidebar offers keyword and fake (starting on `demo_default_analyst`, `fake` by default), and offers the paid analyst only after the visitor types `demo_access_code` into a password box. The check hashes both sides and compares with `hmac.compare_digest`; the box is emptied on every try, the code is never shown or logged, five wrong tries lock the session, and no configured code (or one under 12 characters) keeps the gate shut even with `ANTHROPIC_API_KEY` set. An unlocked session cannot change the model and may send at most `demo_real_item_limit` news items to it ([`src/credsim/ui/access.py::56`](../src/credsim/ui/access.py#L56)); a run that would go over is refused before anything is called.
 
 ```mermaid
 sequenceDiagram
@@ -364,7 +367,7 @@ It is not the test fake. [`src/credsim/tests/fakes.py::77`](../src/credsim/tests
 - Scoring happens here. [`src/credsim/app.py::436`](../src/credsim/app.py#L436) scores a candidate the answer key does not list against `neutral`, and shows a borrower the key lists but the analyst never linked as `missing`, which is wrong. With no answer key (a pasted story) it scores nothing.
 - The public result types, [`src/credsim/app.py::95`](../src/credsim/app.py#L95) and [`src/credsim/app.py::76`](../src/credsim/app.py#L76), are what both edges consume; the CLI turns them into lines in [`src/credsim/app.py::474`](../src/credsim/app.py#L474).
 
-[`src/credsim/cli.py::32`](../src/credsim/cli.py#L32) is a pydantic-settings `BaseSettings` with `run` and `ui` subcommands ([`src/credsim/settings.py::104`](../src/credsim/settings.py#L104) holds the port, address and headless flag, with a `CREDSIM_UI_` prefix), so flags, environment and `.env` are parsed by one mechanism. Two workarounds are visible: [`src/credsim/cli.py::97`](../src/credsim/cli.py#L97) turns `--n` into pydantic-settings' short `-n` (the field must stay `n` for `Settings(n=3)` and `CREDSIM_N`), and [`src/credsim/cli.py::89`](../src/credsim/cli.py#L89) rejects `--anthropic-api-key` because a key on the command line lands in shell history.
+[`src/credsim/cli.py::37`](../src/credsim/cli.py#L37) is a pydantic-settings `BaseSettings` with `run` and `ui` subcommands ([`src/credsim/settings.py::123`](../src/credsim/settings.py#L123) holds the port, address and headless flag, with a `CREDSIM_UI_` prefix), so flags, environment and `.env` are parsed by one mechanism. Two workarounds are visible: [`src/credsim/cli.py::103`](../src/credsim/cli.py#L103) turns `--n` into pydantic-settings' short `-n` (the field must stay `n` for `Settings(n=3)` and `CREDSIM_N`), and [`src/credsim/cli.py::94`](../src/credsim/cli.py#L94) rejects `--anthropic-api-key` because a key on the command line lands in shell history.
 
 ## 9. Data and state
 
@@ -393,6 +396,7 @@ erDiagram
 | Results | [`src/credsim/adapters/storage/jsonl_store.py::17`](../src/credsim/adapters/storage/jsonl_store.py#L17) | `runs/<run_id>/assessments.jsonl`, appended per item, one `{"assessment": ..., "truth": ...}` line |
 | Logs | [`src/credsim/observability/logging.py::22`](../src/credsim/observability/logging.py#L22) | `logs/credsim.jsonl`, appended |
 | Dashboard results | Streamlit session state | The last run and the last pasted story, for one browser tab; a pasted story is never written to `runs/` |
+| Gate state | Streamlit session state | Whether this browser session is unlocked, its wrong-code count and the paid items it has used; never the code itself |
 
 The run id is `UTC-timestamp-analyst-sSEED-6hex` ([`src/credsim/app.py::398`](../src/credsim/app.py#L398)). Both `runs/` and `logs/` are git-ignored. Money is `Decimal` throughout the exposure code; mix shares are `float`.
 
@@ -410,6 +414,9 @@ The run id is `UTC-timestamp-analyst-sSEED-6hex` ([`src/credsim/app.py::398`](..
 | `ccf_committed`, `ccf_cancellable` | 0.40, 0.10 | Basel III conversion factors on undrawn amounts |
 | `neutral_band` | 0.10 | Net exposure under this share of the total is neutral |
 | `anthropic_api_key` | none | Environment or `.env` only; a `SecretStr`, hidden from `--help` |
+| `demo_access_code` | none | Dashboard only: unlocks the paid analyst for one gated session. Environment or `.env` only; a `SecretStr`, refused as a flag |
+| `demo_real_item_limit` | 10 | Dashboard only: most news items one unlocked session may send to the paid model |
+| `demo_default_analyst` | `fake` | Dashboard only: the analyst a gated session starts on |
 
 Only `settings.py` and `app.py` may read the environment (ruff `TID251` bans `os.environ` and `os.getenv` elsewhere, with per-file ignores in `pyproject.toml`).
 
@@ -492,7 +499,7 @@ Simulated news is always labelled: `is_simulated=True`, source `SimWire` and `[S
 | Pick which adapter a setting selects | [`src/credsim/app.py::359`](../src/credsim/app.py#L359) |
 | Change the fake model's rules of thumb | [`src/credsim/adapters/llm/fake_model.py::148`](../src/credsim/adapters/llm/fake_model.py#L148) |
 | Change the printout or scoring | [`src/credsim/app.py::406`](../src/credsim/app.py#L406) |
-| Change the dashboard | [`src/credsim/ui/dashboard.py::255`](../src/credsim/ui/dashboard.py#L255), tables in [`src/credsim/ui/tables.py::30`](../src/credsim/ui/tables.py#L30) |
+| Change the dashboard | [`src/credsim/ui/dashboard.py::389`](../src/credsim/ui/dashboard.py#L389), tables in [`src/credsim/ui/tables.py::30`](../src/credsim/ui/tables.py#L30) |
 | Change how a pasted story becomes a news item | [`src/credsim/app.py::234`](../src/credsim/app.py#L234) |
 | Change the seed book | [`seed/counterparties.yaml::10`](../seed/counterparties.yaml#L10) |
 | Find a fake for a Protocol | [`src/credsim/tests/fakes.py::77`](../src/credsim/tests/fakes.py#L77) |

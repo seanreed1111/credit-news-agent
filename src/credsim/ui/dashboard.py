@@ -4,18 +4,32 @@ Three tabs: a simulated run scored against the hidden answers, a box to paste an
 predicted impact, and the lending book. Settings come from ``Settings`` like the CLI's (environment and
 ``.env``), with the sidebar overriding analyst, model, count and seed. All the work is done by
 ``credsim.app``; this file only draws.
+
+The paid analyst is gated unless ``credsim ui`` started this on a loopback address (``credsim.ui.access``):
+a gated session needs the demo access code to see it, may not change the model, and may send at most
+``demo_real_item_limit`` news items to it.
 """
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 
 import streamlit as st
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
+from streamlit.delta_generator import DeltaGenerator
 
 from credsim import app
 from credsim.domain.models import SIMULATED_SOURCE
 from credsim.settings import AnalystKind, ConfigurationError, Settings
+from credsim.ui.access import (
+    MAX_CODE_ATTEMPTS,
+    MIN_CODE_LENGTH,
+    Budget,
+    code_matches,
+    is_trusted_local,
+    usable_code,
+)
 from credsim.ui.tables import (
     borrower_rows,
     company_rows,
@@ -35,6 +49,18 @@ class _LastRun:
 
 
 @dataclass(frozen=True, slots=True)
+class _Choice:
+    """What the sidebar settled: the analyst, its model, and whether this session is gated."""
+
+    analyst: AnalystKind
+    model: str
+    gated: bool
+    budget_slot: (
+        DeltaGenerator | None
+    )  # where an unlocked session's remaining items are shown
+
+
+@dataclass(frozen=True, slots=True)
 class _LastStory:
     """The last pasted story's result, with the model that made it, so a fake call stays labelled."""
 
@@ -43,6 +69,18 @@ class _LastStory:
 
 
 DIRECTION_ICON = {"positive": "🟢", "negative": "🔴", "neutral": "⚪"}
+REAL: AnalystKind = "langgraph"
+ANALYST_LABELS: dict[AnalystKind, str] = {
+    "keyword": "Keyword baseline (no key, free)",
+    "fake": "LLM analyst, FAKE model (no key, free)",
+    "langgraph": "LLM analyst (LangGraph, paid API)",
+}
+# Session-state keys of the gate. The code itself is never kept: the entry box is emptied on every try.
+CODE_ENTRY = "access_code_entry"
+CODE_ATTEMPTS = "access_code_attempts"
+CODE_REJECTED = "access_code_rejected"
+UNLOCKED = "real_llm_unlocked"
+REAL_ITEMS_USED = "real_llm_items_used"
 FAKE_NOTICE = (
     "Fake model: these calls come from fixed rules of thumb in credsim, not from an LLM. The "
     "LangGraph analyst runs exactly as it does live, but no model is called, nothing is paid for and "
@@ -66,25 +104,73 @@ def _direction(direction: str | None) -> str:
     return f"{DIRECTION_ICON.get(direction, '')} {direction}".strip()
 
 
-def _sidebar(base: Settings) -> tuple[AnalystKind, str]:
+def _unlocked() -> bool:
+    return st.session_state.get(UNLOCKED) is True
+
+
+def _check_code(expected: SecretStr) -> None:
+    """Button callback: compare the entered code, then empty the box so the code is never shown again."""
+    entered = str(st.session_state.get(CODE_ENTRY, ""))
+    st.session_state[CODE_ENTRY] = ""
+    st.session_state[CODE_ATTEMPTS] = int(st.session_state.get(CODE_ATTEMPTS, 0)) + 1
+    if code_matches(entered, expected):
+        st.session_state[UNLOCKED] = True
+        st.session_state.pop(CODE_REJECTED, None)
+    else:
+        st.session_state[CODE_REJECTED] = True
+
+
+def _unlock_box(base: Settings) -> None:
+    """The access-code box of a gated session whose server has a key. No usable code: no box."""
+    code = usable_code(base.demo_access_code)
+    if code is None:
+        if base.demo_access_code is not None:
+            st.sidebar.error(
+                f"CREDSIM_DEMO_ACCESS_CODE is shorter than {MIN_CODE_LENGTH} characters, so the paid "
+                "LLM analyst stays locked."
+            )
+        return
+    with st.sidebar.expander("Unlock the real LLM"):
+        if int(st.session_state.get(CODE_ATTEMPTS, 0)) >= MAX_CODE_ATTEMPTS:
+            st.error(
+                "Too many wrong codes in this session, so the real LLM stays locked."
+            )
+            return
+        st.caption(
+            "Have an access code? It unlocks the paid LLM analyst for this browser session."
+        )
+        st.text_input("Access code", type="password", key=CODE_ENTRY)
+        st.button("Unlock", key="unlock", on_click=_check_code, args=(code,))
+        if st.session_state.get(CODE_REJECTED) is True:
+            st.error("That code is not right.")
+
+
+def _budget(base: Settings) -> Budget:
+    return Budget(
+        base.demo_real_item_limit, int(st.session_state.get(REAL_ITEMS_USED, 0))
+    )
+
+
+def _sidebar(base: Settings, *, trusted: bool) -> _Choice:
     has_key = base.anthropic_api_key is not None
+    gated = not trusted
+    real_offered = trusted or (has_key and _unlocked())
     st.sidebar.header("Analyst")
-    choices: list[AnalystKind] = ["keyword", "fake", "langgraph"]
+    choices: list[AnalystKind] = ["keyword", "fake"] + ([REAL] if real_offered else [])
+    default: AnalystKind = REAL if trusted and has_key else base.demo_default_analyst
+    if default not in choices:
+        default = "fake"
     analyst = st.sidebar.radio(
         "Who assesses the news",
         choices,
-        index=choices.index("langgraph") if has_key else 0,
-        format_func=lambda a: {
-            "keyword": "Keyword baseline (no key, free)",
-            "fake": "LLM analyst, FAKE model (no key, free)",
-            "langgraph": "LLM analyst (LangGraph, paid API)",
-        }[a],
+        index=choices.index(default),
+        format_func=lambda a: ANALYST_LABELS[a],
         key="analyst",
     )
     model = base.model
     if analyst == "fake":
         st.sidebar.info(FAKE_NOTICE)
-    if analyst == "langgraph":
+    if analyst == REAL and trusted:
         model = st.sidebar.text_input("Model", value=base.model, key="model")
         if has_key:
             st.sidebar.success(
@@ -93,13 +179,48 @@ def _sidebar(base: Settings) -> tuple[AnalystKind, str]:
         else:
             st.sidebar.warning(
                 "ANTHROPIC_API_KEY is not set. Add it to .env or the environment and restart, "
-                "or pick the keyword baseline."
+                "or pick the fake model or the keyword baseline."
             )
+    # Filled in after the tabs have run, so it counts the items this very rerun just used.
+    budget_slot = st.sidebar.empty() if gated and real_offered else None
+    if gated and has_key and not real_offered:
+        _unlock_box(base)
     st.sidebar.caption(
         "Everything here is simulated: SimWire news is generated, and the book's facilities, amounts "
         "and ratings are invented."
     )
-    return analyst, model
+    return _Choice(analyst=analyst, model=model, gated=gated, budget_slot=budget_slot)
+
+
+def _may_use_model(base: Settings, choice: _Choice, items: int) -> bool:
+    """In a gated session the paid analyst needs the unlock and room in the session's budget."""
+    if choice.analyst != REAL or not choice.gated:
+        return True
+    if not _unlocked():
+        st.error("The real LLM is locked in this session.")
+        return False
+    budget = _budget(base)
+    if budget.allows(items):
+        return True
+    st.error(
+        f"This session can send {budget.remaining} more news items to the real LLM (the limit is "
+        f"{budget.limit} per session). Pick fewer items, or switch to the fake model, which is free."
+    )
+    return False
+
+
+def _show_budget(base: Settings, choice: _Choice) -> None:
+    if choice.budget_slot is not None:
+        budget = _budget(base)
+        choice.budget_slot.success(
+            f"Real LLM unlocked for this session ({base.model}): {budget.remaining} of "
+            f"{budget.limit} news items left."
+        )
+
+
+def _spent(base: Settings, choice: _Choice, items: int) -> None:
+    if choice.analyst == REAL and choice.gated:
+        st.session_state[REAL_ITEMS_USED] = _budget(base).spend(items).used
 
 
 def _show_item(result: app.ItemResult) -> None:
@@ -121,7 +242,7 @@ def _show_item(result: app.ItemResult) -> None:
             st.caption("No borrower in the book is linked to this item.")
 
 
-def _run_tab(base: Settings, analyst: AnalystKind, model: str) -> None:
+def _run_tab(base: Settings, choice: _Choice) -> None:
     st.subheader("Simulated news, scored against the hidden answers")
     st.caption(
         f"The generator writes seeded {SIMULATED_SOURCE} stories about the book. The analyst sees only "
@@ -130,9 +251,16 @@ def _run_tab(base: Settings, analyst: AnalystKind, model: str) -> None:
     left, right, _ = st.columns([1, 1, 3])
     n = left.number_input("Items", min_value=1, max_value=50, value=6, key="n")
     seed = right.number_input("Seed", value=base.seed, step=1, key="seed")
-    if st.button("Run", type="primary", key="run"):
+    if st.button("Run", type="primary", key="run") and _may_use_model(
+        base, choice, int(n)
+    ):
         settings = base.model_copy(
-            update={"analyst": analyst, "model": model, "n": int(n), "seed": int(seed)}
+            update={
+                "analyst": choice.analyst,
+                "model": choice.model,
+                "n": int(n),
+                "seed": int(seed),
+            }
         )
         collected: list[app.ItemResult] = []
         progress = st.progress(0.0, text="Assessing…")
@@ -148,6 +276,7 @@ def _run_tab(base: Settings, analyst: AnalystKind, model: str) -> None:
             st.error(str(error))
             return
         progress.empty()
+        _spent(base, choice, summary.items)
         st.session_state["last_run"] = _LastRun(summary, tuple(collected))
 
     last = st.session_state.get("last_run")
@@ -174,7 +303,7 @@ def _run_tab(base: Settings, analyst: AnalystKind, model: str) -> None:
         _show_item(result)
 
 
-def _story_tab(base: Settings, analyst: AnalystKind, model: str) -> None:
+def _story_tab(base: Settings, choice: _Choice) -> None:
     st.subheader("Paste a story and see the predicted impact")
     st.caption(
         "The first line is the headline, the rest is the body. A pasted story has no answer key, so "
@@ -187,13 +316,18 @@ def _story_tab(base: Settings, analyst: AnalystKind, model: str) -> None:
         placeholder="Brazil's real fell 20% against the dollar\nInvestors pulled money out of the country...",
         key="story",
     )
-    if st.button("Assess", type="primary", key="assess"):
-        settings = base.model_copy(update={"analyst": analyst, "model": model})
+    if st.button("Assess", type="primary", key="assess") and _may_use_model(
+        base, choice, 1
+    ):
+        settings = base.model_copy(
+            update={"analyst": choice.analyst, "model": choice.model}
+        )
         try:
             with st.spinner("Assessing…"):
                 st.session_state["story_result"] = _LastStory(
                     app.assess_story(settings, text), app.model_name(settings)
                 )
+            _spent(base, choice, 1)
         except (ConfigurationError, ValueError) as error:
             st.session_state.pop("story_result", None)
             st.error(str(error))
@@ -251,13 +385,14 @@ def _portfolio_tab(base: Settings) -> None:
 st.title("Credit desk simulator")
 _base = _base_settings()
 if _base is not None:
-    _analyst_kind, _model = _sidebar(_base)
+    _choice = _sidebar(_base, trusted=is_trusted_local(sys.argv[1:]))
     run_tab, story_tab, portfolio_tab = st.tabs(
         ["Simulated run", "Assess a story", "Portfolio"]
     )
     with run_tab:
-        _run_tab(_base, _analyst_kind, _model)
+        _run_tab(_base, _choice)
     with story_tab:
-        _story_tab(_base, _analyst_kind, _model)
+        _story_tab(_base, _choice)
     with portfolio_tab:
         _portfolio_tab(_base)
+    _show_budget(_base, _choice)

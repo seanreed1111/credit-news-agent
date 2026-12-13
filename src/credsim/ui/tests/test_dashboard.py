@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from credsim import app
+from credsim.adapters.llm.fake_model import FakeModelClient
 from credsim.tests.bdd.steps.settings_steps import clean_environment
 from credsim.tests.paths import SEED_DIR
+from credsim.ui.access import MAX_CODE_ATTEMPTS, TRUSTED_LOCAL_ARG
 from credsim.ui.launch import DASHBOARD
 
 pytestmark = [pytest.mark.ui, pytest.mark.slow]
@@ -16,25 +20,40 @@ pytestmark = [pytest.mark.ui, pytest.mark.slow]
 TIMEOUT = 60
 
 
-@pytest.fixture
-def dashboard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> AppTest:
-    clean_environment(
-        monkeypatch, tmp_path
-    )  # no ANTHROPIC_API_KEY: the keyword analyst is picked
+def open_dashboard(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    trusted: bool = False,
+    env: dict[str, str] | None = None,
+) -> AppTest:
+    """The dashboard as Streamlit would run it. Gated (as when hosted) unless ``trusted``, which is what
+    ``credsim ui`` on a loopback address passes to the script."""
+    clean_environment(monkeypatch, tmp_path)  # no ANTHROPIC_API_KEY, no access code
     monkeypatch.setenv("CREDSIM_BOOK_DIR", str(SEED_DIR))
     monkeypatch.setenv("CREDSIM_RUNS_DIR", str(tmp_path / "runs"))
     monkeypatch.setenv("CREDSIM_LOG_FILE", str(tmp_path / "logs" / "credsim.jsonl"))
+    for name, value in (env or {}).items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(
+        sys, "argv", ["dashboard.py", *([TRUSTED_LOCAL_ARG] if trusted else [])]
+    )
     at = AppTest.from_file(str(DASHBOARD), default_timeout=TIMEOUT)
     at.run()
     assert not at.exception
     return at
 
 
+@pytest.fixture
+def dashboard(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> AppTest:
+    return open_dashboard(monkeypatch, tmp_path)
+
+
 def _text(at: AppTest) -> str:
     return "\n".join(m.value for m in at.markdown)
 
 
-def test_it_opens_on_three_tabs_with_the_keyword_analyst_when_there_is_no_key(
+def test_it_opens_on_three_tabs_with_the_fake_model_by_default(
     dashboard: AppTest,
 ) -> None:
     assert [t.label for t in dashboard.tabs] == [
@@ -42,12 +61,13 @@ def test_it_opens_on_three_tabs_with_the_keyword_analyst_when_there_is_no_key(
         "Assess a story",
         "Portfolio",
     ]
-    assert dashboard.sidebar.radio(key="analyst").value == "keyword"
+    assert dashboard.sidebar.radio(key="analyst").value == "fake"
 
 
 def test_a_run_shows_every_item_and_the_score(
     dashboard: AppTest, tmp_path: Path
 ) -> None:
+    dashboard.sidebar.radio(key="analyst").set_value("keyword").run()
     dashboard.number_input(key="n").set_value(6)
     dashboard.button(key="run").click().run()
     assert not dashboard.exception
@@ -64,6 +84,7 @@ def test_a_run_shows_every_item_and_the_score(
 
 
 def test_a_pasted_story_shows_the_predicted_impact(dashboard: AppTest) -> None:
+    dashboard.sidebar.radio(key="analyst").set_value("keyword").run()
     dashboard.text_area(key="story").set_value(
         "Brazil's real fell 20% against the dollar\nMoney left the country."
     )
@@ -91,7 +112,10 @@ def test_the_portfolio_tab_lists_the_book(dashboard: AppTest) -> None:
     assert any("EAD linked by a story about it" in c for c in columns)
 
 
-def test_the_llm_analyst_without_a_key_explains_what_to_do(dashboard: AppTest) -> None:
+def test_the_llm_analyst_without_a_key_explains_what_to_do(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dashboard = open_dashboard(monkeypatch, tmp_path, trusted=True)
     dashboard.sidebar.radio(key="analyst").set_value("langgraph").run()
     assert any("ANTHROPIC_API_KEY" in w.value for w in dashboard.sidebar.warning)
     dashboard.button(key="run").click().run()
@@ -119,3 +143,138 @@ def test_the_fake_model_runs_without_a_key_and_says_it_is_fake(
     assert not dashboard.exception
     (table,) = [d for d in dashboard.dataframe if "Analyst" in d.value.columns]
     assert all(r.startswith("[fake model]") for r in table.value["Reason"])
+
+
+# The gate on the paid analyst (credsim.ui.access): a hosted dashboard is gated, `credsim ui` on
+# localhost is not. A test key stands in for the real one and the "live" client is the fake model, so
+# nothing here reaches the network.
+
+TEST_KEY = "sk-ant-test-gate-key"
+REAL_LABEL = "langgraph"
+REAL_SHOWN = "LLM analyst (LangGraph, paid API)"  # how the radio shows it
+CODE_ENTRY = "access_code_entry"
+CODE = "correct-horse-battery"
+
+
+@pytest.fixture
+def no_network_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(app, "_live_llm", lambda settings: FakeModelClient())
+
+
+def _options(at: AppTest) -> list[str]:
+    return list(at.sidebar.radio(key="analyst").options)
+
+
+def _unlock(at: AppTest, code: str) -> None:
+    at.sidebar.text_input(key=CODE_ENTRY).set_value(code)
+    at.sidebar.button(key="unlock").click().run()
+    assert not at.exception
+
+
+def test_a_hosted_dashboard_with_a_key_but_no_access_code_never_offers_the_real_llm(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    at = open_dashboard(monkeypatch, tmp_path, env={"ANTHROPIC_API_KEY": TEST_KEY})
+    assert REAL_SHOWN not in _options(at)
+    assert at.sidebar.radio(key="analyst").value == "fake"
+    assert not at.sidebar.text_input  # no code configured: no box to type one into
+
+
+def test_a_too_short_access_code_keeps_the_gate_shut(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    at = open_dashboard(
+        monkeypatch,
+        tmp_path,
+        env={"ANTHROPIC_API_KEY": TEST_KEY, "CREDSIM_DEMO_ACCESS_CODE": "short"},
+    )
+    assert REAL_SHOWN not in _options(at)
+    assert any("shorter than" in e.value for e in at.sidebar.error)
+    assert not any("short" == e.value for e in at.sidebar.error)
+
+
+def test_a_wrong_code_is_refused_and_the_entry_is_emptied(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    at = open_dashboard(
+        monkeypatch,
+        tmp_path,
+        env={"ANTHROPIC_API_KEY": TEST_KEY, "CREDSIM_DEMO_ACCESS_CODE": CODE},
+    )
+    _unlock(at, "not-the-right-code")
+    assert REAL_SHOWN not in _options(at)
+    assert any("not right" in e.value for e in at.sidebar.error)
+    assert at.sidebar.text_input(key=CODE_ENTRY).value == ""
+
+
+def test_too_many_wrong_codes_lock_the_session(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    at = open_dashboard(
+        monkeypatch,
+        tmp_path,
+        env={"ANTHROPIC_API_KEY": TEST_KEY, "CREDSIM_DEMO_ACCESS_CODE": CODE},
+    )
+    for attempt in range(MAX_CODE_ATTEMPTS):
+        _unlock(at, f"wrong-guess-number-{attempt}")
+    assert not at.sidebar.text_input  # the box is gone, even for the right code
+    assert any("Too many wrong codes" in e.value for e in at.sidebar.error)
+    assert REAL_SHOWN not in _options(at)
+
+
+@pytest.mark.usefixtures("no_network_model")
+def test_the_right_code_unlocks_the_real_llm_up_to_the_session_cap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    at = open_dashboard(
+        monkeypatch,
+        tmp_path,
+        env={
+            "ANTHROPIC_API_KEY": TEST_KEY,
+            "CREDSIM_DEMO_ACCESS_CODE": CODE,
+            "CREDSIM_DEMO_REAL_ITEM_LIMIT": "3",
+        },
+    )
+    _unlock(at, CODE)
+    assert REAL_SHOWN in _options(at)
+    assert not any(
+        t.key == CODE_ENTRY for t in at.sidebar.text_input
+    )  # box gone once unlocked
+    assert not any(
+        t.key == "model" for t in at.sidebar.text_input
+    )  # the model is fixed
+    sidebar_text = " ".join(s.value for s in at.sidebar.success)
+    assert "3 of 3" in sidebar_text
+    assert CODE not in sidebar_text
+
+    at.sidebar.radio(key="analyst").set_value(REAL_LABEL).run()
+    at.number_input(key="n").set_value(2)
+    at.button(key="run").click().run()
+    assert not at.exception
+    assert not at.error
+    assert {m.label: m.value for m in at.metric}["Failed items"] == "0"
+    assert any("1 of 3" in s.value for s in at.sidebar.success)
+
+    at.number_input(key="n").set_value(
+        2
+    )  # one item left: a run of two is refused, nothing runs
+    at.button(key="run").click().run()
+    assert any("1 more news items" in e.value for e in at.error)
+
+    at.text_area(key="story").set_value("Brazil's real fell 20% against the dollar")
+    at.button(key="assess").click().run()  # a story is one item: it fits
+    assert not at.exception
+    assert any("0 of 3" in s.value for s in at.sidebar.success)
+    at.button(key="assess").click().run()
+    assert any("0 more news items" in e.value for e in at.error)
+
+
+def test_credsim_ui_on_localhost_offers_the_real_llm_without_a_code_or_a_cap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    at = open_dashboard(
+        monkeypatch, tmp_path, trusted=True, env={"ANTHROPIC_API_KEY": TEST_KEY}
+    )
+    assert at.sidebar.radio(key="analyst").value == REAL_LABEL
+    assert any(t.key == "model" for t in at.sidebar.text_input)
+    assert not any(t.key == CODE_ENTRY for t in at.sidebar.text_input)

@@ -158,3 +158,18 @@ def test_no_command_is_a_usage_error_that_names_run(
 ) -> None:
     assert cli.main([]) == cli.EXIT_USAGE
     assert "run" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [["--demo-access-code", "open-sesame-123"], ["--demo-access-code=open-sesame-123"]],
+)
+def test_the_demo_access_code_on_the_command_line_is_refused_and_never_echoed(
+    workdir: Path, capsys: pytest.CaptureFixture[str], flag: list[str]
+) -> None:
+    code = cli.main(["run", "--analyst", "keyword", *flag])
+    captured = capsys.readouterr()
+    assert code == cli.EXIT_USAGE
+    assert "CREDSIM_DEMO_ACCESS_CODE" in captured.err
+    assert "open-sesame-123" not in captured.err + captured.out
+    assert not (workdir / "runs").exists()

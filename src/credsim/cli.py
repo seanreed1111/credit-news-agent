@@ -26,7 +26,12 @@ EXIT_OK = 0
 EXIT_ITEMS_FAILED = 1
 EXIT_USAGE = 2
 
-SECRET_FLAGS = ("--anthropic-api-key", "--anthropic_api_key")
+SECRET_FLAGS = (
+    "--anthropic-api-key",
+    "--anthropic_api_key",
+    "--demo-access-code",
+    "--demo_access_code",
+)
 
 
 class Credsim(BaseSettings):
@@ -90,7 +95,8 @@ def _refuse_key_flag(args: Sequence[str]) -> None:
     """A key on the command line ends up in shell history and process lists: environment or .env only."""
     if any(arg.split("=", 1)[0] in SECRET_FLAGS for arg in args):
         raise ConfigurationError(
-            "the API key is not a flag: set ANTHROPIC_API_KEY in the environment or in .env"
+            "secrets are not flags: set ANTHROPIC_API_KEY or CREDSIM_DEMO_ACCESS_CODE in the environment "
+            "or in .env"
         )
 
 

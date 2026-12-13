@@ -9,12 +9,19 @@ from __future__ import annotations
 from pathlib import Path
 
 from credsim.settings import ConfigurationError, UiCommand
+from credsim.ui.access import TRUSTED_LOCAL_ARG, is_loopback
 
 DASHBOARD = Path(__file__).resolve().with_name("dashboard.py")
 
 
 def streamlit_args(command: UiCommand) -> list[str]:
-    """The ``streamlit run`` arguments for these settings. Usage statistics and the email prompt are off."""
+    """The ``streamlit run`` arguments for these settings. Usage statistics and the email prompt are off.
+
+    On a loopback address only this computer can reach the page, so the dashboard is told it is trusted
+    (``TRUSTED_LOCAL_ARG`` after ``--``) and offers the paid analyst without the demo access code. On any
+    other address it is gated like a public deployment (``credsim.ui.access``).
+    """
+    trusted = ["--", TRUSTED_LOCAL_ARG] if is_loopback(command.address) else []
     return [
         "run",
         str(DASHBOARD),
@@ -28,6 +35,7 @@ def streamlit_args(command: UiCommand) -> list[str]:
         "false",
         "--browser.gatherUsageStats",
         "false",
+        *trusted,
     ]
 
 
