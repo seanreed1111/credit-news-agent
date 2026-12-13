@@ -1,7 +1,7 @@
 """The Streamlit dashboard. Start it with ``uv run credsim ui`` from the repository root.
 
-Four tabs: a simulated run scored against the hidden answers, a box to paste any story and see the
-predicted impact, the lending book, and the settings. Settings come from ``Settings`` like the CLI's
+Four tabs: a box to paste any story (or pick a made-up example) and see the predicted impact, a
+simulated run scored against the hidden answers, the lending book, and the settings. Settings come from ``Settings`` like the CLI's
 (environment and ``.env``); the sidebar picks the analyst and the Settings tab overrides count, seed
 and (on the owner's machine) the model. All the work is done by ``credsim.app``; this file only draws.
 
@@ -31,6 +31,7 @@ from credsim.ui.access import (
     is_trusted_local,
     usable_code,
 )
+from credsim.ui.examples import EXAMPLE_STORIES
 from credsim.ui.tables import (
     borrower_rows,
     company_rows,
@@ -375,6 +376,12 @@ def _run_tab(base: Settings, choice: _Choice, run: _RunSettings) -> None:
         _show_item(result)
 
 
+def _use_example(text: str) -> None:
+    """Button callback: put a made-up story in the box (before the box is drawn) and clear the old call."""
+    st.session_state["story"] = text
+    st.session_state.pop("story_result", None)
+
+
 def _story_tab(base: Settings, choice: _Choice) -> None:
     st.subheader("Paste a story and see the predicted impact")
     st.caption(
@@ -382,6 +389,18 @@ def _story_tab(base: Settings, choice: _Choice) -> None:
         "the call is shown alone. The keyword baseline reads only the headline's mood words; every "
         "analyst links borrowers from company and country names anywhere in the text."
     )
+    st.markdown(
+        "**Try a made-up story** about borrowers in the book, then press **Assess**:"
+    )
+    columns = st.columns(3)
+    for index, example in enumerate(EXAMPLE_STORIES):
+        columns[index % 3].button(
+            example.label,
+            key=f"example_{index}",
+            on_click=_use_example,
+            args=(example.text,),
+            width="stretch",
+        )
     text = st.text_area(
         "News story",
         height=200,
@@ -459,8 +478,8 @@ _base = _base_settings()
 if _base is not None:
     _trusted = is_trusted_local(sys.argv[1:])
     _choice = _sidebar(_base, trusted=_trusted)
-    run_tab, story_tab, portfolio_tab, settings_tab = st.tabs(
-        ["Simulated run", "Assess a story", "Portfolio", "Settings"]
+    story_tab, run_tab, portfolio_tab, settings_tab = st.tabs(
+        ["Assess a story", "Simulated run", "Portfolio", "Settings"]
     )
     with (
         settings_tab

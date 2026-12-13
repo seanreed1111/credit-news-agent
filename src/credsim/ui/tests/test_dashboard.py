@@ -13,6 +13,7 @@ from credsim.adapters.llm.fake_model import FakeModelClient
 from credsim.tests.bdd.steps.settings_steps import clean_environment
 from credsim.tests.paths import SEED_DIR
 from credsim.ui.access import MAX_CODE_ATTEMPTS, TRUSTED_LOCAL_ARG
+from credsim.ui.examples import EXAMPLE_STORIES
 from credsim.ui.launch import DASHBOARD
 
 pytestmark = [pytest.mark.ui, pytest.mark.slow]
@@ -57,8 +58,8 @@ def test_it_opens_on_four_tabs_with_the_fake_model_by_default(
     dashboard: AppTest,
 ) -> None:
     assert [t.label for t in dashboard.tabs] == [
-        "Simulated run",
         "Assess a story",
+        "Simulated run",
         "Portfolio",
         "Settings",
     ]
@@ -77,8 +78,8 @@ def test_items_and_seed_live_in_the_settings_tab_with_the_old_defaults(
     settings_tab = dashboard.tabs[3]
     assert settings_tab.number_input(key="n").value == 6
     assert settings_tab.number_input(key="seed").value == 42
-    assert not dashboard.tabs[0].number_input  # the run tab has no settings of its own
-    assert any("6 news items, seed 42" in c.value for c in dashboard.tabs[0].caption)
+    assert not dashboard.tabs[1].number_input  # the run tab has no settings of its own
+    assert any("6 news items, seed 42" in c.value for c in dashboard.tabs[1].caption)
     assert not dashboard.text_input  # a hosted visitor cannot change the model
     assert any("fixed here" in m.value for m in settings_tab.markdown)
 
@@ -86,7 +87,7 @@ def test_items_and_seed_live_in_the_settings_tab_with_the_old_defaults(
 def test_a_seed_set_in_settings_changes_the_run(dashboard: AppTest) -> None:
     dashboard.number_input(key="n").set_value(3)
     dashboard.number_input(key="seed").set_value(7).run()
-    assert any("3 news items, seed 7" in c.value for c in dashboard.tabs[0].caption)
+    assert any("3 news items, seed 7" in c.value for c in dashboard.tabs[1].caption)
     dashboard.button(key="run").click().run()
     assert not dashboard.exception
     assert {m.label: m.value for m in dashboard.metric}[
@@ -329,3 +330,17 @@ def test_a_local_run_shows_where_it_was_saved(
     at.button(key="run").click().run()
     assert not at.exception
     assert any("saved to" in c.value for c in at.caption)
+
+
+def test_an_example_story_fills_the_box_and_clears_the_old_call(
+    dashboard: AppTest,
+) -> None:
+    first = EXAMPLE_STORIES[0]
+    dashboard.button(key="example_0").click().run()
+    assert dashboard.text_area(key="story").value == first.text
+    dashboard.button(key="assess").click().run()
+    assert not dashboard.exception
+    assert any(m.label.startswith("Predicted impact") for m in dashboard.metric)
+    dashboard.button(key="example_1").click().run()
+    assert dashboard.text_area(key="story").value == EXAMPLE_STORIES[1].text
+    assert not any(m.label.startswith("Predicted impact") for m in dashboard.metric)

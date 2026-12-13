@@ -80,9 +80,9 @@ uv sync
 uv run credsim ui
 ```
 
-This opens a Streamlit page at `http://localhost:8501` with four tabs: a simulated run scored against
-the hidden answers, a box to paste any news story and see the predicted impact on the lender, the
-portfolio of companies and countries with their exposure, and settings (items, seed, model). It is one process; there is no separate
+This opens a Streamlit page at `http://localhost:8501` with four tabs: a box to paste any news story (or
+click a made-up example) and see the predicted impact on the lender, a simulated run scored against
+the hidden answers, the portfolio of companies and countries with their exposure, and settings (items, seed, model). It is one process; there is no separate
 backend. [`docs/running-locally.md`](docs/running-locally.md) covers setup on macOS, Linux and Windows,
 the API key, a short demo script and troubleshooting.
 

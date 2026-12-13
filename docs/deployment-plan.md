@@ -77,7 +77,7 @@ flowchart LR
 
 Nothing new runs in the cloud: it is the same one-process design as the local demo
 ([`docs/running-locally.md`](running-locally.md), section 1). The dashboard reads every setting through
-`Settings()` ([`src/credsim/ui/dashboard.py::112`](../src/credsim/ui/dashboard.py#L112)), the
+`Settings()` ([`src/credsim/ui/dashboard.py::113`](../src/credsim/ui/dashboard.py#L113)), the
 pydantic-settings class in [`src/credsim/settings.py::27`](../src/credsim/settings.py#L27) that reads
 the environment with the `CREDSIM_` prefix; it never reads `st.secrets` itself. Community Cloud gets the
 values into the environment: in Streamlit 1.68.0, `web/bootstrap.py` parses the Secrets box when the
@@ -169,7 +169,7 @@ people do.
   0 to 200) to the model ([`src/credsim/settings.py::90`](../src/credsim/settings.py#L90),
   [`src/credsim/ui/access.py::56`](../src/credsim/ui/access.py#L56)). A run that would go over is
   refused before anything is called, with a message saying how many are left and that the fake model is
-  free ([`src/credsim/ui/dashboard.py::225`](../src/credsim/ui/dashboard.py#L225)). The sidebar shows
+  free ([`src/credsim/ui/dashboard.py::226`](../src/credsim/ui/dashboard.py#L226)). The sidebar shows
   what is left. A gated session cannot change the model name either.
 - **The default.** `demo_default_analyst` (default `fake`) is what a gated visitor starts on
   ([`src/credsim/settings.py::96`](../src/credsim/settings.py#L96)).
@@ -209,14 +209,14 @@ On `main`, tested:
 
 - Runs take turns across the whole server: one process-wide `threading.Lock`, held with
   `st.cache_resource` so every visitor's session shares it
-  ([`src/credsim/ui/dashboard.py::129`](../src/credsim/ui/dashboard.py#L129)), around `app.simulate`
+  ([`src/credsim/ui/dashboard.py::130`](../src/credsim/ui/dashboard.py#L130)), around `app.simulate`
   and `app.assess_story`. `logging_to` calls `structlog.configure` globally
   ([`src/credsim/observability/logging.py::26`](../src/credsim/observability/logging.py#L26)), so two
   runs at once would swap each other's log setup. Keyword and fake runs take well under a second; a
   real-LLM run of 10 items makes another visitor wait for it. Configuring structlog once per process is
   the cleaner fix and can come later (step 7).
 - A gated session no longer shows the "saved to <path>" caption
-  ([`src/credsim/ui/dashboard.py::372`](../src/credsim/ui/dashboard.py#L372)), so visitors never see
+  ([`src/credsim/ui/dashboard.py::373`](../src/credsim/ui/dashboard.py#L373)), so visitors never see
   server paths.
 - [`.streamlit/config.toml`](../.streamlit/config.toml) at the repository root turns off usage
   statistics and shows visitors only the error type, not a traceback. `credsim ui` on localhost passes

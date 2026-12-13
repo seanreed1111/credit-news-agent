@@ -204,17 +204,20 @@ baseline and the fake model, and the paid analyst appears only after someone typ
 in `CREDSIM_DEMO_ACCESS_CODE` (12 characters or more), and then for at most `CREDSIM_DEMO_REAL_ITEM_LIMIT`
 news items (10 by default) in that browser session. With no code set, it never appears.
 
-- **Simulated run.** Press **Run**. A line above the button says how many items, which seed and which
-  analyst the run will use; change the first two in **Settings**. Each SimWire story (headlines start
-  with `[SIMULATED]`) shows the analyst's call on every linked borrower next to the hidden answer, with
-  ✓ or ✗, then the overall call for the lender. The totals sit on top. The same seed gives the same news.
-  Each run is also saved to `runs/<run_id>/assessments.jsonl`.
-- **Assess a story.** Type or paste any story and press **Assess**. The first line is treated as the
+- **Assess a story** (the first tab). Type or paste any story, or click one of the six made-up
+  examples (a falling real, a debt-funded buyback, a takeover paid with new debt, a refinery sale, a
+  weaker yen, a recall) to fill the box, then press **Assess**. Each example names a borrower in the
+  book. The first line is treated as the
   headline and the rest as the body. You get the predicted impact for the lender and a row per borrower
   the story touches, with the reason. A pasted story has no answer key, so nothing is scored, and it is
   not saved to `runs/` (only a `story_assessed` log line). The keyword baseline reads only the
   headline's mood words; every analyst links borrowers from company and country names anywhere in the
   text. A story naming nothing in the book comes back neutral with no borrowers.
+- **Simulated run.** Press **Run**. A line above the button says how many items, which seed and which
+  analyst the run will use; change the first two in **Settings**. Each SimWire story (headlines start
+  with `[SIMULATED]`) shows the analyst's call on every linked borrower next to the hidden answer, with
+  ✓ or ✗, then the overall call for the lender. The totals sit on top. The same seed gives the same news.
+  Each run is also saved to `runs/<run_id>/assessments.jsonl`.
 - **Portfolio.** The book: each company with its domicile, internal rating, facilities, committed,
   drawn and EAD (USD millions), where it operates and its currency mixes, with a per-company list of
   facilities; and each country with the companies domiciled or operating there and their combined EAD,
@@ -251,8 +254,9 @@ Exit codes: 0 ok, 1 some items failed, 2 a usage or configuration error.
 3. **Same run with the LLM analyst** (key needed). Same news, different calls, each with a reason.
    No key? Pick **LLM analyst, FAKE model** instead, and say it is fake: it shows the same flow and
    the per-borrower reasons, but the calls come from fixed rules, not a model.
-4. **Assess a story.** Paste a debt-funded buyback or a currency fall about one of the six and show
-   the call and reasons, with no answer to compare against.
+4. **Assess a story.** Click **Brazil's real slides** (one story, two borrowers pulled opposite
+   ways) or **Apple borrows for a buyback**, press **Assess**, and show the call and reasons, with no
+   answer to compare against. Then paste a story of your own.
 
 ## 9. Troubleshooting
 
