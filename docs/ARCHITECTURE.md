@@ -5,7 +5,7 @@
 
 credsim is a simulated corporate credit desk. A made-up lender holds a book of loans to six real companies in six real countries. A seeded generator invents news about those companies, and an analyst says whether each item is positive, negative or neutral **for the lender** and why. Every item also carries a hidden correct answer, so the analyst is scored against it and against a keyword baseline. This document lets a person or an agent find their way around, understand why the code is split the way it is, and change a part without breaking the rules that make the project useful.
 
-**Covers:** everything under `src/credsim/` as of commit `d757c49` (2026-12-12): the v0 loop, which runs `credsim run`. It does not cover the full design in `docs/future-work/intent.md` (record and replay, evals, Logfire, a dashboard), which is not built. The v0 spec is `docs/intent.md`; where this file and a spec differ, the code is what is described here.
+**Covers:** everything under `src/credsim/` as of 2026-12-13: the v0 loop, which runs `credsim run`, and the Streamlit dashboard, which runs `credsim ui`. It does not cover the rest of the full design in `docs/future-work/intent.md` (record and replay, evals, Logfire, the dashboard's chat panel), which is not built. The v0 spec is `docs/intent.md`; where this file and a spec differ, the code is what is described here.
 
 **How to read the code references.** A reference looks like `path::line`, for example [`src/credsim/ports.py::45`](../src/credsim/ports.py#L45). The path is relative to the repository root. Each one is a relative link, so it opens that line on GitHub on the branch you are viewing and resolves in a local checkout. Agents can turn `path::line` into a read of `<path>` starting at `line`.
 
@@ -13,14 +13,14 @@ credsim is a simulated corporate credit desk. A made-up lender holds a book of l
 
 ## Technologies used
 
-Runtime dependencies are declared in [`pyproject.toml::13`](../pyproject.toml#L13); the toolchain sits in the `dev` group. Python 3.12 or newer.
+Runtime dependencies are declared in [`pyproject.toml::13`](../pyproject.toml#L13); Streamlit is the optional `ui` extra ([`pyproject.toml::27`](../pyproject.toml#L27)), and the `dev` group pulls it in together with the toolchain, so a plain `uv sync` installs it. Python 3.12 or newer.
 
 **LLM stack**
 
 | Package | What credsim uses it for | Where |
 |---|---|---|
 | `langgraph` | Builds the analyst as a small state graph: three nodes and one conditional edge | Only `agents/` ([`src/credsim/agents/analyst_graph.py::24`](../src/credsim/agents/analyst_graph.py#L24)) |
-| `langchain-anthropic` | `ChatAnthropic`, the live chat model, imported lazily so a keyword run never loads it | Only `app.py` ([`src/credsim/app.py::165`](../src/credsim/app.py#L165)) |
+| `langchain-anthropic` | `ChatAnthropic`, the live chat model, imported lazily so a keyword run never loads it | Only `app.py` ([`src/credsim/app.py::374`](../src/credsim/app.py#L374)) |
 | `langchain-core` | The `BaseChatModel` interface, `bind_tools` with a forced tool choice, and message types | Only `adapters/llm/` |
 | Anthropic Messages API | The wire shape that `contracts/llm.py` copies as frozen dataclasses; reached through LangChain, not called directly | `contracts/` |
 
@@ -33,6 +33,7 @@ Runtime dependencies are declared in [`pyproject.toml::13`](../pyproject.toml#L1
 | `pyyaml` | Loads the seed book from `seed/*.yaml` |
 | `structlog` | JSON-lines logging with `run_id` and `item_id` bound through `contextvars` |
 | `typing.Protocol` (stdlib) | Every seam in `ports.py` |
+| `streamlit` (the `ui` extra, 1.68) | The dashboard in `ui/`: a scored simulated run, a box to assess a pasted story, and the book. Only `ui/` imports it |
 
 **Build and quality tools (dev only)**
 
@@ -77,11 +78,12 @@ Two ideas explain most of the design:
 ```mermaid
 flowchart LR
     accTitle: credsim in context
-    accDescr: A developer runs credsim run. credsim reads the seed book from YAML files, optionally calls the Anthropic model, and writes a printout, a JSONL results file and a JSON log.
+    accDescr: A developer runs credsim run in a terminal or opens the dashboard that credsim ui serves. credsim reads the seed book from YAML files, optionally calls the Anthropic model, and writes a printout or a web page, a JSONL results file and a JSON log.
 
-    dev(["Person: developer<br/>runs credsim run"])
-    subgraph sys["credsim (Python 3.12, one installed package)"]
+    dev(["Person: developer<br/>runs credsim run or credsim ui"])
+    subgraph sys["credsim (Python 3.12, one installed package, one process)"]
         cli["CLI and run loop<br/>cli.py, app.py"]
+        ui["Streamlit dashboard<br/>ui/dashboard.py"]
     end
     seed[("seed/*.yaml<br/>the simulated loan book")]
     model(["Anthropic model<br/>via LangChain, langgraph analyst only"])
@@ -92,9 +94,11 @@ flowchart LR
     cli -- "one forced tool call per item, HTTPS" --> model
     cli -- "appends one line per item, JSONL" --> out
     cli -- "prints analyst call next to answer, stdout" --> dev
+    dev -- "uses three tabs, browser on localhost:8501" --> ui
+    ui -- "calls simulate, assess_story, book_view" --> cli
 ```
 
-The diagram shows the system as one box. Notice that the model is optional: `--analyst keyword` makes no outside call at all, which is also how the offline quick start in the README works.
+The diagram shows the system as one box. The dashboard is not a separate backend: the Streamlit server is a Python process that imports `credsim` and calls the same functions in `app.py` as the CLI. Notice that the model is optional: `--analyst keyword` makes no outside call at all, which is also how the offline quick start in the README works.
 
 ## 2. Where things live
 
@@ -119,8 +123,11 @@ All code is under `src/credsim/`, one installed package, imported absolutely (`f
 | [`src/credsim/agents/analyst_graph.py::24`](../src/credsim/agents/analyst_graph.py#L24) | The only place that builds a LangGraph graph | Agents |
 | [`src/credsim/agents/nodes/assess.py::28`](../src/credsim/agents/nodes/assess.py#L28) | The one node that calls the model | Agents |
 | [`src/credsim/agents/prompts.py::39`](../src/credsim/agents/prompts.py#L39) | System prompt and per-item request | Agents |
-| [`src/credsim/app.py::76`](../src/credsim/app.py#L76) | Composition root and run loop | Root |
-| [`src/credsim/cli.py::56`](../src/credsim/cli.py#L56) | The `credsim` command | Edge |
+| [`src/credsim/app.py::132`](../src/credsim/app.py#L132) | Composition root, run loop, pasted-story assessment and the book view | Root |
+| [`src/credsim/cli.py::64`](../src/credsim/cli.py#L64) | The `credsim` command: `run` and `ui` | Edge |
+| [`src/credsim/ui/dashboard.py::230`](../src/credsim/ui/dashboard.py#L230) | The Streamlit dashboard: three tabs over `app.py` | Edge |
+| [`src/credsim/ui/tables.py::30`](../src/credsim/ui/tables.py#L30) | Plain functions that shape the dashboard's tables | Edge |
+| [`src/credsim/ui/launch.py::34`](../src/credsim/ui/launch.py#L34) | `credsim ui`: starts the Streamlit server on the dashboard | Edge |
 | [`src/credsim/settings.py::27`](../src/credsim/settings.py#L27) | Every flag, env var and config value | Config |
 | [`src/credsim/observability/logging.py::22`](../src/credsim/observability/logging.py#L22) | JSON-lines structlog setup | Observability |
 | [`src/credsim/tests/fakes.py::77`](../src/credsim/tests/fakes.py#L77) | In-memory fakes for every Protocol | Test support |
@@ -134,9 +141,10 @@ Dependencies point inward and downward: edges depend on the root, the root depen
 ```mermaid
 flowchart TB
     accTitle: credsim layers and allowed dependencies
-    accDescr: The CLI calls the composition root app.py. Only app.py and the adapters import adapters. Adapters and the agents package depend on ports and domain. Domain and contracts import nothing else from credsim. LangGraph is imported only in agents.
+    accDescr: The CLI and the Streamlit dashboard call the composition root app.py. Only app.py and the adapters import adapters. Adapters and the agents package depend on ports and domain. Domain and contracts import nothing else from credsim. LangGraph is imported only in agents.
 
     cli["cli.py<br/>pydantic-settings CliApp"]
+    ui["ui/<br/>Streamlit dashboard"]
     subgraph root["Composition root"]
         app["app.py<br/>picks adapters, runs the loop"]
         settings["settings.py<br/>Settings"]
@@ -154,6 +162,8 @@ flowchart TB
     contracts["contracts/<br/>LlmRequest, LlmResponse<br/>stdlib only"]
 
     cli -- "calls app.run" --> app
+    cli -- "credsim ui starts" --> ui
+    ui -- "calls simulate, assess_story, book_view" --> app
     app -- "reads config" --> settings
     app -- "constructs and injects" --> adapters
     analysts -- "builds the graph through" --> agents
@@ -164,13 +174,13 @@ flowchart TB
     agents -- "calls the pure functions in" --> domain
 ```
 
-What to notice: `app.py` is the only arrow into `adapters/` from outside. `analysts/` reaches LangGraph only through `agents/`, so the CLI, a future dashboard and the evals can only ever see `CreditAnalyst`. Every rule on this picture is enforced by a scan in [`src/credsim/tests/bdd/features/architecture.feature::2`](../src/credsim/tests/bdd/features/architecture.feature#L2); [section 11](#11-invariants-and-rules-the-code-doesnt-show) lists them.
+What to notice: `app.py` is the only arrow into `adapters/` from outside. `analysts/` reaches LangGraph only through `agents/`, so the CLI, the dashboard and the future evals can only ever see `CreditAnalyst`. Every rule on this picture is enforced by a scan in [`src/credsim/tests/bdd/features/architecture.feature::2`](../src/credsim/tests/bdd/features/architecture.feature#L2); [section 11](#11-invariants-and-rules-the-code-doesnt-show) lists them.
 
 ## 4. Key flows
 
 ### 4.1 One `credsim run`
 
-`credsim run --analyst keyword --n 6 --seed 42` is the offline path. The loop in [`src/credsim/app.py::76`](../src/credsim/app.py#L76) builds the book, the analyst and the generator, then handles items one at a time.
+`credsim run --analyst keyword --n 6 --seed 42` is the offline path. [`src/credsim/app.py::116`](../src/credsim/app.py#L116) calls [`src/credsim/app.py::132`](../src/credsim/app.py#L132), which builds the book, the analyst and the generator, then handles items one at a time and hands each `ItemResult` to a callback. `run` passes a callback that prints; the dashboard passes one that draws.
 
 ```mermaid
 sequenceDiagram
@@ -205,10 +215,10 @@ sequenceDiagram
 
 Walking the code:
 
-1. [`src/credsim/cli.py::56`](../src/credsim/cli.py#L56) forces UTF-8 output (the printout has check marks and a Windows pipe defaults to ANSI), refuses an API key given as a flag, and parses with `CliApp.run`. It returns exit code 0 ok, 1 when some items failed, 2 for bad usage or configuration.
-2. [`src/credsim/app.py::76`](../src/credsim/app.py#L76) builds everything **before** it writes anything, so a missing key or a typo in the seed fails fast ([`src/credsim/app.py::89`](../src/credsim/app.py#L89)).
-3. The loop wraps each item in `bound_contextvars(item_id=...)` and a broad `except Exception` ([`src/credsim/app.py::113`](../src/credsim/app.py#L113)). One bad item becomes an `item_failed` log line with a traceback and a "failed" row, and counts as wrong in the accuracy line.
-4. [`src/credsim/app.py::178`](../src/credsim/app.py#L178) asks the analyst, then asks the source for the truth. A missing truth raises `LookupError` rather than scoring against nothing.
+1. [`src/credsim/cli.py::64`](../src/credsim/cli.py#L64) forces UTF-8 output (the printout has check marks and a Windows pipe defaults to ANSI), refuses an API key given as a flag, and parses with `CliApp.run`. It returns exit code 0 ok, 1 when some items failed, 2 for bad usage or configuration.
+2. [`src/credsim/app.py::132`](../src/credsim/app.py#L132) builds everything **before** it writes anything, so a missing key or a typo in the seed fails fast ([`src/credsim/app.py::148`](../src/credsim/app.py#L148)).
+3. The loop wraps each item in `bound_contextvars(item_id=...)` and a broad `except Exception` ([`src/credsim/app.py::172`](../src/credsim/app.py#L172)). One bad item becomes an `item_failed` log line with a traceback and a "failed" row, and counts as wrong in the accuracy line.
+4. [`src/credsim/app.py::387`](../src/credsim/app.py#L387) asks the analyst, then asks the source for the truth. A missing truth raises `LookupError` rather than scoring against nothing.
 
 ### 4.2 One item through the langgraph analyst
 
@@ -225,6 +235,40 @@ flowchart LR
 ```
 
 The shape lives in [`src/credsim/agents/analyst_graph.py::24`](../src/credsim/agents/analyst_graph.py#L24): three nodes, one conditional edge, no checkpointer. The routing rule is [`src/credsim/agents/nodes/find_exposed.py::23`](../src/credsim/agents/nodes/find_exposed.py#L23): no candidates means no model call, which is why a noise item costs nothing. Detail is in [section 7](#7-the-analysts).
+
+### 4.3 The dashboard
+
+`uv run credsim ui` runs [`src/credsim/ui/launch.py::34`](../src/credsim/ui/launch.py#L34), which hands `streamlit run ui/dashboard.py` to Streamlit's own CLI in the same process (usage statistics and the first-run email prompt off). Streamlit reruns [`src/credsim/ui/dashboard.py::230`](../src/credsim/ui/dashboard.py#L230) top to bottom on every interaction, building `Settings()` afresh each time, so an edit to `.env` takes effect on the next click.
+
+```mermaid
+sequenceDiagram
+    accTitle: The three dashboard tabs
+    accDescr: The browser talks to the Streamlit server. The simulated run tab calls app.simulate with a callback that draws each item. The story tab calls app.assess_story, which links and assesses the pasted text with no answer key. The portfolio tab calls app.book_view.
+
+    participant B as Browser
+    participant D as ui/dashboard.py
+    participant A as app.py
+    participant S as CreditAnalyst
+
+    B->>D: Run (items, seed, analyst)
+    D->>A: simulate(settings, on_item=collect)
+    loop each item
+        A->>S: assess(item)
+        A-->>D: ItemResult with answer and marks
+        D-->>B: progress bar, then one card per item
+    end
+    B->>D: Assess (pasted text)
+    D->>A: assess_story(settings, text)
+    A->>S: assess(NewsItem from the text)
+    A-->>D: ItemResult with no answer
+    B->>D: Portfolio tab
+    D->>A: book_view(settings)
+    A-->>D: companies with facilities and EAD, countries with linked borrowers
+```
+
+- **Simulated run.** The same loop as `credsim run`, so the same seed gives the same items and score (`2/6` overall for the keyword baseline on seed 42). Results are written to `runs/<run_id>/` as usual; the last run is kept in session state so later clicks do not clear it.
+- **Assess a story.** [`src/credsim/app.py::229`](../src/credsim/app.py#L229) makes a `NewsItem` from the text: first non-empty line as headline, the rest as body, `source="Pasted"`, `is_simulated=False`. [`src/credsim/app.py::199`](../src/credsim/app.py#L199) assesses it with the chosen analyst and logs a `story_assessed` line. There is no answer key, so `BorrowerCall.answer` is `None` and nothing is scored or stored.
+- **Portfolio.** [`src/credsim/app.py::297`](../src/credsim/app.py#L297) reads the book through `PortfolioRepository` and computes EAD with `domain.exposure`. For each country it lists the borrowers domiciled or operating there, the ones a story naming that country would link.
 
 ## 5. The domain: book, events, rules and arithmetic
 
@@ -308,13 +352,14 @@ Both implement [`src/credsim/ports.py::45`](../src/credsim/ports.py#L45) (`name`
 
 ## 8. The composition root, run loop and CLI
 
-[`src/credsim/app.py::145`](../src/credsim/app.py#L145) is the only place that chooses an analyst and [`src/credsim/app.py::157`](../src/credsim/app.py#L157) the only place that builds a live model. Three details are worth knowing:
+[`src/credsim/app.py::354`](../src/credsim/app.py#L354) is the only place that chooses an analyst and [`src/credsim/app.py::366`](../src/credsim/app.py#L366) the only place that builds a live model. Three details are worth knowing:
 
-- `_live_llm` imports `ChatAnthropic` inside the function ([`src/credsim/app.py::165`](../src/credsim/app.py#L165)), so a keyword run never loads the vendor SDK.
-- `run` accepts `llm`, `store` and `out` overrides ({{src/credsim/app.py|llm: LlmClient | None = None,}}), which is how tests and a future replay hand in fakes and capture output.
-- Scoring happens here. [`src/credsim/app.py::214`](../src/credsim/app.py#L214) scores a candidate the answer key does not list against `neutral`, and shows a borrower the key lists but the analyst never linked as `missing`, which is wrong.
+- `_live_llm` imports `ChatAnthropic` inside the function ([`src/credsim/app.py::374`](../src/credsim/app.py#L374)), so a keyword run never loads the vendor SDK.
+- `run` and `simulate` accept `llm` and `store` overrides ({{src/credsim/app.py|llm: LlmClient | None = None,}}), which is how tests and a future replay hand in fakes; `run` also takes `out` to capture the printout, and `simulate` takes `on_item` instead.
+- Scoring happens here. [`src/credsim/app.py::417`](../src/credsim/app.py#L417) scores a candidate the answer key does not list against `neutral`, and shows a borrower the key lists but the analyst never linked as `missing`, which is wrong. With no answer key (a pasted story) it scores nothing.
+- The public result types, [`src/credsim/app.py::91`](../src/credsim/app.py#L91) and [`src/credsim/app.py::72`](../src/credsim/app.py#L72), are what both edges consume; the CLI turns them into lines in [`src/credsim/app.py::455`](../src/credsim/app.py#L455).
 
-[`src/credsim/cli.py::31`](../src/credsim/cli.py#L31) is a pydantic-settings `BaseSettings` with a `run` subcommand, so flags, environment and `.env` are parsed by one mechanism. Two workarounds are visible: [`src/credsim/cli.py::89`](../src/credsim/cli.py#L89) turns `--n` into pydantic-settings' short `-n` (the field must stay `n` for `Settings(n=3)` and `CREDSIM_N`), and [`src/credsim/cli.py::81`](../src/credsim/cli.py#L81) rejects `--anthropic-api-key` because a key on the command line lands in shell history.
+[`src/credsim/cli.py::32`](../src/credsim/cli.py#L32) is a pydantic-settings `BaseSettings` with `run` and `ui` subcommands ([`src/credsim/settings.py::103`](../src/credsim/settings.py#L103) holds the port, address and headless flag, with a `CREDSIM_UI_` prefix), so flags, environment and `.env` are parsed by one mechanism. Two workarounds are visible: [`src/credsim/cli.py::97`](../src/credsim/cli.py#L97) turns `--n` into pydantic-settings' short `-n` (the field must stay `n` for `Settings(n=3)` and `CREDSIM_N`), and [`src/credsim/cli.py::89`](../src/credsim/cli.py#L89) rejects `--anthropic-api-key` because a key on the command line lands in shell history.
 
 ## 9. Data and state
 
@@ -342,8 +387,9 @@ erDiagram
 | Items and answers | {{src/credsim/adapters/news/simulated.py|self._truths: dict[str, GroundTruth] = {}}} | In memory for one run |
 | Results | [`src/credsim/adapters/storage/jsonl_store.py::17`](../src/credsim/adapters/storage/jsonl_store.py#L17) | `runs/<run_id>/assessments.jsonl`, appended per item, one `{"assessment": ..., "truth": ...}` line |
 | Logs | [`src/credsim/observability/logging.py::22`](../src/credsim/observability/logging.py#L22) | `logs/credsim.jsonl`, appended |
+| Dashboard results | Streamlit session state | The last run and the last pasted story, for one browser tab; a pasted story is never written to `runs/` |
 
-The run id is `UTC-timestamp-analyst-sSEED-6hex` ([`src/credsim/app.py::170`](../src/credsim/app.py#L170)). Both `runs/` and `logs/` are git-ignored. Money is `Decimal` throughout the exposure code; mix shares are `float`.
+The run id is `UTC-timestamp-analyst-sSEED-6hex` ([`src/credsim/app.py::379`](../src/credsim/app.py#L379)). Both `runs/` and `logs/` are git-ignored. Money is `Decimal` throughout the exposure code; mix shares are `float`.
 
 ## 10. Cross-cutting concerns
 
@@ -385,9 +431,10 @@ These are absences and boundaries a reader cannot see in one file. Each is check
 | 9 | Only `settings.py` and `app.py` read the environment | ruff `TID251` and the architecture feature |
 | 10 | No relative imports and no `sys.path` edits, tests included | ruff `TID252` and the architecture feature |
 | 11 | Every Protocol has an in-memory fake | Architecture feature table |
-| 12 | Never change a rule, weight or seed attribute to make an end-to-end result look better | Not enforced by code; convention in `CLAUDE.md` |
+| 12 | Only `ui/` imports Streamlit, and the dashboard reaches adapters only through `app.py` | Architecture feature (rules 2 and this one) |
+| 13 | Never change a rule, weight or seed attribute to make an end-to-end result look better | Not enforced by code; convention in `CLAUDE.md` |
 
-Rule 12 is the one that matters most and the only one a tool cannot check. If the analyst and the answer key disagree, report it. Do not "fix" whichever side is easier.
+Rule 13 is the one that matters most and the only one a tool cannot check. If the analyst and the answer key disagree, report it. Do not "fix" whichever side is easier.
 
 Simulated news is always labelled: `is_simulated=True`, source `SimWire` and `[SIMULATED]` on every headline.
 
@@ -415,7 +462,9 @@ Simulated news is always labelled: `is_simulated=True`, source `SimWire` and `[S
 
 **Amounts are assumed to be USD millions whatever `Facility.currency` says.** A EUR revolver in `seed/facilities.yaml` is summed with USD loans. Options: (a) leave it and keep the note in the seed file; (b) add an FX table and convert to USD in `domain/exposure.py`; (c) make the `Facility` validator reject a non-USD currency in v0. **Recommendation:** (a) for now. Conversion needs a rates source that v0 deliberately lacks and would put a second moving part into the answer key; revisit when an `fx_move` rule needs exposure in the moved currency.
 
-**Scoring lives in `app.py`.** [`src/credsim/app.py::214`](../src/credsim/app.py#L214) and the printout sit beside the composition code, so `app.py` is the largest module after the generator. Options: (a) leave it; (b) move scoring into a pure function in `domain/` or a new `scoring` module and the printout into a renderer adapter. **Recommendation:** (a) until a second consumer needs the same scoring (the planned evals), then do (b) as part of that change, so the extraction is driven by a real second caller and the scoring rule for unlisted candidates is fixed once.
+**Scoring and the dashboard's view models live in `app.py`.** [`src/credsim/app.py::417`](../src/credsim/app.py#L417), the printout and `book_view` sit beside the composition code, so `app.py` is the largest module after the generator. The dashboard is a second consumer, but it reuses the same results rather than scoring again, so the scoring rule is still in one place. Options: (a) leave it; (b) move scoring and the result types into a new `scoring` module and keep `app.py` to wiring. **Recommendation:** (a) until the planned evals need scoring without running the loop, then do (b) as part of that change.
+
+**The dashboard runs the analyst in the Streamlit process.** A langgraph run blocks that browser session until every item is assessed (the progress bar moves per item). Options: (a) keep it in process; (b) put a FastAPI service in front of `app.py` and make the dashboard an HTTP client. **Recommendation:** (a). It is a local, single-user demo, one process is one command to start, and (b) would add a second process, a wire format and a port for no gain until several clients or long background runs are needed.
 
 **One bad item is swallowed by a broad `except Exception`.** The run carries on and the exit code becomes 1, which is the intended behaviour, but a programming error looks the same as a model failure in the printout. Options: (a) keep it; (b) catch only a defined set (`AssessmentError`, validation errors, client errors). **Recommendation:** (a). The traceback is logged on the `item_failed` line, and a narrower set would need the error taxonomy that v0 defers.
 
@@ -435,8 +484,10 @@ Simulated news is always labelled: `is_simulated=True`, source `SimWire` and `[S
 | Change how a model reply is parsed | [`src/credsim/agents/nodes/assess.py::47`](../src/credsim/agents/nodes/assess.py#L47) |
 | Change the request or response contract | [`src/credsim/contracts/llm.py::98`](../src/credsim/contracts/llm.py#L98) |
 | Add a flag or setting | [`src/credsim/settings.py::27`](../src/credsim/settings.py#L27) |
-| Pick which adapter a setting selects | [`src/credsim/app.py::145`](../src/credsim/app.py#L145) |
-| Change the printout or scoring | [`src/credsim/app.py::178`](../src/credsim/app.py#L178) |
+| Pick which adapter a setting selects | [`src/credsim/app.py::354`](../src/credsim/app.py#L354) |
+| Change the printout or scoring | [`src/credsim/app.py::387`](../src/credsim/app.py#L387) |
+| Change the dashboard | [`src/credsim/ui/dashboard.py::230`](../src/credsim/ui/dashboard.py#L230), tables in [`src/credsim/ui/tables.py::30`](../src/credsim/ui/tables.py#L30) |
+| Change how a pasted story becomes a news item | [`src/credsim/app.py::229`](../src/credsim/app.py#L229) |
 | Change the seed book | [`seed/counterparties.yaml::10`](../seed/counterparties.yaml#L10) |
 | Find a fake for a Protocol | [`src/credsim/tests/fakes.py::77`](../src/credsim/tests/fakes.py#L77) |
 | See which layering rules are enforced | [`src/credsim/tests/bdd/features/architecture.feature::2`](../src/credsim/tests/bdd/features/architecture.feature#L2) |

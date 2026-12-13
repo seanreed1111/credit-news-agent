@@ -22,6 +22,7 @@ uv run pytest                    # discovers every <pkg>/tests under src/; no ne
 uv run pytest src/credsim/domain      # the tests of one package
 uv run pytest -k <name> -x       # one test, stop at first failure
 uv run pytest -m bdd             # pytest-bdd behaviour specs only
+uv run credsim ui                # the Streamlit dashboard at http://localhost:8501 (docs/running-locally.md)
 uv build                         # sdist + wheel via hatchling
 uvx hatch version minor          # bump the version (hatch does versions only; uv owns envs)
 ```
@@ -84,7 +85,9 @@ Never commit a key, even a revoked one: history is scanned too. Add a true false
    `src/credsim/adapters/` implement the Protocols (§5).
 2. **Only the composition root picks adapters.** `src/credsim/app.py`, driven by `Settings`, is the one
    place that imports from `src/credsim/adapters/`. Graph nodes, the CLI, the dashboard and the evals
-   depend on `ports.py` and `domain/` only. No DI framework: constructor injection and plain functions.
+   depend on `ports.py` and `domain/` only; the CLI and the dashboard (`src/credsim/ui/`) get their
+   results by calling `app.py` (`run`, `simulate`, `assess_story`, `book_view`). Only `ui/` imports
+   Streamlit, and `ui/dashboard.py` only draws: shape its tables in `ui/tables.py` and test them there. No DI framework: constructor injection and plain functions.
 3. **Every Protocol has an in-memory fake in `src/credsim/tests/fakes.py`, and every adapter ships with a
    test** in its own `tests/` folder. The whole pipeline must run in unit tests with no network and no API
    key. For the LLM use `FakeLlmClient` (scripted with real `LlmResponse` objects); only the LangChain
@@ -125,6 +128,7 @@ architecture feature (`src/credsim/tests/bdd/features/architecture.feature`) is 
 ```bash
 rg -l -g '!**/tests/**' '^\s*(from|import)\s+langgraph' src/credsim | rg -v '^src/credsim/agents/'
 rg -l -g '!**/tests/**' 'credsim\.adapters' src/credsim | rg -v '^src/credsim/(app\.py|adapters/)'
+rg -l -g '!**/tests/**' '^\s*(from|import)\s+streamlit' src/credsim | rg -v '^src/credsim/ui/'
 rg -l -g '!**/tests/**' 'GroundTruth|LabeledNewsSource|ground_truth' src/credsim/agents src/credsim/adapters/analysts
 rg -lP -g '!**/tests/**' '^\s*(from|import)\s+credsim\.(?!domain\b)' src/credsim/domain   # domain imports only domain
 ```

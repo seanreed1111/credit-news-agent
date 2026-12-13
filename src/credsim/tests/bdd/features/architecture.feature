@@ -33,6 +33,21 @@ Feature: Architecture rules
       When I scan for imports of "credsim.adapters" outside "app.py, adapters/"
       Then there is a violation in "agents/stray.py"
 
+  Rule: Streamlit stays inside ui/
+
+    Scenario: No module outside ui/ imports streamlit
+      Given the credsim source tree
+      When I scan for imports of "streamlit" outside "ui/"
+      Then there are no violations
+
+    Scenario: The scan catches streamlit imported by the run loop
+      Given a source tree with the file "app_helpers.py" containing:
+        """
+        import streamlit as st
+        """
+      When I scan for imports of "streamlit" outside "ui/"
+      Then there is a violation in "app_helpers.py"
+
   Rule: The analyst never sees the answer key
 
     Scenario: Analyst code never mentions ground truth

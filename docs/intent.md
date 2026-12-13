@@ -80,7 +80,8 @@ wrong and the analyst doesn't.
 analysis, severity, status and certainty weights, sovereign lending, derivatives, every product family
 beyond core lending,
 the linkage graph beyond country links, record and replay, Logfire and Langfuse tracing, Pydantic Evals,
-the error taxonomy, the dashboard and the chat graph.
+the error taxonomy, the dashboard's chat panel and the chat graph. (A Streamlit dashboard without the
+chat panel was added on top of v0; see §8.)
 
 ## 3. Three decisions that keep v0 small
 
@@ -344,6 +345,12 @@ defaults. No `credsim.toml` in v0. The existing ruff `TID251` rule already bans 
 **CLI:** pydantic-settings `CliApp` with one subcommand model, `run`, so later commands slot in beside
 it. A `langgraph` run with no key fails at startup with a message naming `ANTHROPIC_API_KEY`.
 
+**Dashboard** (added after v0, 2026-12-13): `uv run credsim ui` starts a Streamlit page with three tabs:
+the simulated run scored against the answers, a box to assess a pasted story (no answer key, so no
+score), and the book. It runs in the same process and calls `app.simulate`, `app.assess_story` and
+`app.book_view`; it imports no adapter. Streamlit is the optional `ui` extra, pulled in by the `dev`
+group. [`running-locally.md`](running-locally.md) is the how-to.
+
 **Logs:** structlog, configured once in `app.py`. JSON lines to `logs/credsim.jsonl`; `run_id`,
 `item_id` and `analyst` bound with `structlog.contextvars`. INFO `run_started`, `item_assessed`
 (one-line outcome) and `run_finished` (counts); WARNING for dropped or missing ids; ERROR when an item
@@ -374,7 +381,8 @@ Versions are the latest on PyPI, checked 2026-12-12. Pin them when the first cod
 | logfire | 6.2.0 | **Deferred** | Tracing matters once runs have many steps and a replay story; v0 has three nodes and JSON logs |
 | Langfuse | | **Deferred** | Alternative tracing backend, same reason |
 | pytest-bdd | 9.0.1 | Kept | Readable rule and workflow scenarios, next to the code they test |
-| SQLite, feedparser, Streamlit | | **Deferred** | JSONL output, no real news, no dashboard |
+| SQLite, feedparser | | **Deferred** | JSONL output, no real news |
+| Streamlit | 1.68.0 | Added after v0 | The `ui` extra; the dashboard in `credsim ui`, with no chat panel |
 
 ## 10. Layout
 
@@ -465,7 +473,7 @@ the golden set and Pydantic Evals, then the fuller taxonomy with rules-first mod
 | Real news over RSS (`RssNewsSource`), replay news source | §4.1, §4.7 |
 | Rules-first analyst: LLM extractor, `ImpactRules`, `needs_judgement`, rule cards | §4.3.6, §7.2 |
 | Per-borrower fan-out with `Send`, ReAct tools, validate and retry, human review, checkpoints | §7 |
-| Chat graph and Streamlit dashboard | §7.4, §8.2 |
+| Chat graph and the dashboard's chat panel | §7.4, §8.2 |
 | Pydantic Evals: datasets, evaluators, trajectory checks, prior-conflict slice, name masking | §9 |
 | Error taxonomy, actionable error lines with `trace_id` and `replay_cmd` | §10 |
 | Logfire, Langfuse and the `Telemetry` seam | §11.1 |
@@ -505,6 +513,9 @@ code and tests. Change one here and in the code together.
 - `credsim run` exit codes: 0 all items assessed, 1 some items failed, 2 usage or configuration error
   (bad flag or value, missing `ANTHROPIC_API_KEY` for the `langgraph` analyst, unreadable book).
 - The results file path is printed on stderr, so stdout holds only the report.
+- A pasted story in the dashboard becomes a `NewsItem` with the first non-empty line as headline, the
+  rest as body, `source="Pasted"` and `is_simulated=False`. It is assessed and logged, never scored or
+  written to `runs/`.
 - The API key is read from the environment or `.env` only; `--anthropic-api-key` is refused so a key
   never lands in shell history. pydantic-settings turns the one-letter field `n` into `-n`, so
   `cli.main` rewrites `--n` and `--n=` to `-n`.

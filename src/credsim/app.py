@@ -9,11 +9,13 @@ answer, store the result and log what happened. One failing item is logged and t
 
 from __future__ import annotations
 
+import hashlib
 import sys
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import TextIO, cast
 
@@ -26,8 +28,14 @@ from credsim.adapters.llm.langchain_client import LangChainLlmClient
 from credsim.adapters.news.simulated import SimulatedNewsSource
 from credsim.adapters.portfolio.yaml_repo import BookFileError, YamlPortfolio
 from credsim.adapters.storage.jsonl_store import JsonlAssessmentStore
-from credsim.domain.exposure import RiskParams
-from credsim.domain.models import Assessment, Direction, NewsItem
+from credsim.domain.exposure import RiskParams, ead
+from credsim.domain.models import (
+    Assessment,
+    Counterparty,
+    Country,
+    Direction,
+    NewsItem,
+)
 from credsim.observability.logging import logging_to
 from credsim.ports import (
     AssessmentStore,
@@ -42,6 +50,9 @@ CORRECT = "✓"
 WRONG = "✗"
 MISSING = "missing"  # an answer-key borrower the analyst never linked
 OVERALL = "overall"
+PASTED_SOURCE = (
+    "Pasted"  # a story someone typed or pasted in: real or made up, never scored
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,14 +65,43 @@ class RunSummary:
     borrower_correct: int
     borrower_total: int
     results: Path | None  # the JSONL file, when the store is one
+    analyst: str = ""  # the analyst's name, for the accuracy line
 
 
 @dataclass(frozen=True, slots=True)
-class _Row:
+class BorrowerCall:
+    """The analyst's call on one borrower, beside the answer when there is one.
+
+    ``called`` is a direction, or ``"missing"`` for an answer-key borrower the analyst never linked.
+    ``answer`` is None for news with no answer key (a story someone pasted in).
+    """
+
+    obligor_id: str
     name: str
     called: str
-    answer: str
+    answer: Direction | None
     reason: str
+
+    @property
+    def correct(self) -> bool | None:
+        return None if self.answer is None else self.called == self.answer
+
+
+@dataclass(frozen=True, slots=True)
+class ItemResult:
+    """One news item after the analyst has seen it. ``error`` is set, and the calls empty, if it failed."""
+
+    item: NewsItem
+    borrowers: tuple[BorrowerCall, ...] = ()
+    overall: Direction | None = None
+    answer: Direction | None = None
+    error: str | None = None
+
+    @property
+    def overall_correct(self) -> bool | None:
+        if self.answer is None:
+            return None
+        return self.overall == self.answer
 
 
 @dataclass(slots=True)
@@ -80,8 +120,27 @@ def run(
     store: AssessmentStore | None = None,
     out: TextIO | None = None,
 ) -> RunSummary:
-    """Run once. ``llm`` and ``store`` replace the real ones (tests, replay); ``out`` is where lines go."""
+    """Run once and print. ``llm`` and ``store`` replace the real ones (tests, replay); ``out`` is where lines go."""
     out = out if out is not None else cast(TextIO, sys.stdout)
+    summary = simulate(
+        settings, llm=llm, store=store, on_item=lambda r: _print_item(r, out)
+    )
+    print(_accuracy_line(settings, summary), file=out)
+    return summary
+
+
+def simulate(
+    settings: Settings,
+    *,
+    llm: LlmClient | None = None,
+    store: AssessmentStore | None = None,
+    on_item: Callable[[ItemResult], None] | None = None,
+) -> RunSummary:
+    """Run once without printing: generate items, assess, score and store each, and hand it to ``on_item``.
+
+    The CLI prints each result; the Streamlit dashboard draws it. One failing item is logged, handed over
+    with its error, counted wrong, and the run carries on.
+    """
     params = settings.risk_params()
     portfolio = _portfolio(settings.book_dir)
     analyst = _analyst(
@@ -109,13 +168,19 @@ def run(
             with bound_contextvars(item_id=item.item_id):
                 tally.items += 1
                 try:
-                    _assess_item(item, analyst, source, store, names, tally, out)
+                    result = _assess_item(item, analyst, source, store, names)
                 except Exception as error:  # one bad item must not end the run
                     tally.failed += 1
                     log.exception("item_failed", error=str(error))
-                    print(item.headline, file=out)
-                    print(f"  assessment failed: {_one_line(repr(error))}", file=out)
-        print(_accuracy_line(settings, analyst, tally), file=out)
+                    result = ItemResult(item=item, error=_one_line(repr(error)))
+                else:
+                    tally.overall_correct += bool(result.overall_correct)
+                    tally.borrower_total += len(result.borrowers)
+                    tally.borrower_correct += sum(
+                        bool(b.correct) for b in result.borrowers
+                    )
+            if on_item is not None:
+                on_item(result)
         log.info("run_finished", items=tally.items, failed=tally.failed)
 
     return RunSummary(
@@ -127,7 +192,151 @@ def run(
         borrower_correct=tally.borrower_correct,
         borrower_total=tally.borrower_total,
         results=store.path if isinstance(store, JsonlAssessmentStore) else None,
+        analyst=analyst.name,
     )
+
+
+def assess_story(
+    settings: Settings, text: str, *, llm: LlmClient | None = None
+) -> ItemResult:
+    """Have the analyst assess a story someone typed or pasted in. There is no answer key, so no score.
+
+    The first non-empty line is the headline and the rest is the body. The item is marked as not
+    simulated, from source ``Pasted``; it is not stored, only logged.
+    """
+    item = story_item(text)
+    params = settings.risk_params()
+    portfolio = _portfolio(settings.book_dir)
+    analyst = _analyst(settings, portfolio, params, llm)
+    names = {c.id: c.name for c in portfolio.counterparties()}
+    with (
+        logging_to(settings.log_file),
+        bound_contextvars(analyst=analyst.name, item_id=item.item_id),
+    ):
+        assessment = analyst.assess(item)
+        structlog.get_logger().info(
+            "story_assessed",
+            overall=assessment.overall,
+            borrowers=len(assessment.impacts),
+        )
+    return ItemResult(
+        item=item,
+        borrowers=tuple(_borrower_calls(assessment, None, names)),
+        overall=assessment.overall,
+    )
+
+
+def story_item(text: str, *, now: datetime | None = None) -> NewsItem:
+    """Turn pasted text into a ``NewsItem``: first non-empty line as headline, the rest as body."""
+    lines = [line.strip() for line in text.strip().splitlines()]
+    if not lines or not lines[0]:
+        raise ValueError("the story is empty: type or paste a headline first")
+    headline, body = lines[0], "\n".join(lines[1:]).strip()
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
+    return NewsItem(
+        item_id=f"pasted-{digest}",
+        published_at=now if now is not None else datetime.now(UTC),
+        headline=headline,
+        body=body,
+        source=PASTED_SOURCE,
+        is_simulated=False,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class FacilityRow:
+    facility_id: str
+    product: str
+    currency: str
+    committed: Decimal
+    drawn: Decimal
+    ead: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class CompanyRow:
+    counterparty: Counterparty
+    domicile_name: str
+    facilities: tuple[FacilityRow, ...]
+
+    @property
+    def committed(self) -> Decimal:
+        return sum((f.committed for f in self.facilities), Decimal(0))
+
+    @property
+    def drawn(self) -> Decimal:
+        return sum((f.drawn for f in self.facilities), Decimal(0))
+
+    @property
+    def ead(self) -> Decimal:
+        return sum((f.ead for f in self.facilities), Decimal(0))
+
+
+@dataclass(frozen=True, slots=True)
+class CountryRow:
+    """A country with the borrowers a story about it would link: those domiciled or operating there."""
+
+    country: Country
+    domiciled: tuple[str, ...]  # borrower names
+    operating: tuple[
+        str, ...
+    ]  # borrower names with operations there, home country included
+    linked_ead: Decimal  # EAD of every borrower a story naming the country links
+
+
+@dataclass(frozen=True, slots=True)
+class BookView:
+    companies: tuple[CompanyRow, ...]
+    countries: tuple[CountryRow, ...]
+
+    @property
+    def total_ead(self) -> Decimal:
+        return sum((c.ead for c in self.companies), Decimal(0))
+
+
+def book_view(settings: Settings) -> BookView:
+    """The lending book as read from the seed files: each borrower with its facilities and EAD, and
+    each country with the borrowers it links to."""
+    params = settings.risk_params()
+    portfolio = _portfolio(settings.book_dir)
+    countries = portfolio.countries()
+    country_names = {c.iso3: c.name for c in countries}
+    companies = tuple(
+        CompanyRow(
+            counterparty=cp,
+            domicile_name=country_names.get(cp.domicile, cp.domicile),
+            facilities=tuple(
+                FacilityRow(
+                    facility_id=f.id,
+                    product=f.product.value,
+                    currency=f.currency,
+                    committed=f.committed,
+                    drawn=f.drawn,
+                    ead=ead(f, params),
+                )
+                for f in portfolio.facilities(cp.id)
+            ),
+        )
+        for cp in portfolio.counterparties()
+    )
+    rows: list[CountryRow] = []
+    for country in countries:
+        domiciled = [c for c in companies if c.counterparty.domicile == country.iso3]
+        operating = [
+            c
+            for c in companies
+            if any(op.country == country.iso3 for op in c.counterparty.operations)
+        ]
+        linked = {c.counterparty.id: c for c in [*domiciled, *operating]}
+        rows.append(
+            CountryRow(
+                country=country,
+                domiciled=tuple(c.counterparty.name for c in domiciled),
+                operating=tuple(c.counterparty.name for c in operating),
+                linked_ead=sum((c.ead for c in linked.values()), Decimal(0)),
+            )
+        )
+    return BookView(companies=companies, countries=tuple(rows))
 
 
 # --- building the adapters ---------------------------------------------------------------------
@@ -181,9 +390,7 @@ def _assess_item(
     source: LabeledNewsSource,
     store: AssessmentStore,
     names: Mapping[str, str],
-    tally: _Tally,
-    out: TextIO,
-) -> None:
+) -> ItemResult:
     assessment = analyst.assess(item)
     truth = source.ground_truth(item.item_id)
     if truth is None:
@@ -191,46 +398,49 @@ def _assess_item(
     store.save(assessment, truth)
 
     answers = {i.obligor_id: i.direction for i in truth.impacts}
-    rows = _borrower_rows(assessment, answers, names)
-    overall_ok = assessment.overall == truth.overall
-    tally.overall_correct += overall_ok
-    tally.borrower_total += len(rows)
-    tally.borrower_correct += sum(row.called == row.answer for row in rows)
-
-    width = max([len(OVERALL), *(len(row.name) for row in rows)])
-    print(item.headline, file=out)
-    for row in rows:
-        print(_line(row.name, row.called, row.answer, row.reason, width), file=out)
-    print(_line(OVERALL, assessment.overall, truth.overall, "", width), file=out)
+    result = ItemResult(
+        item=item,
+        borrowers=tuple(_borrower_calls(assessment, answers, names)),
+        overall=assessment.overall,
+        answer=truth.overall,
+    )
     structlog.get_logger().info(
         "item_assessed",
         overall=assessment.overall,
         answer=truth.overall,
-        correct=overall_ok,
-        borrowers=len(rows),
+        correct=result.overall_correct,
+        borrowers=len(result.borrowers),
     )
+    return result
 
 
-def _borrower_rows(
-    assessment: Assessment, answers: Mapping[str, Direction], names: Mapping[str, str]
-) -> list[_Row]:
-    """One row per borrower: its name, the analyst's call, the answer and the reason.
+def _borrower_calls(
+    assessment: Assessment,
+    answers: Mapping[str, Direction] | None,
+    names: Mapping[str, str],
+) -> list[BorrowerCall]:
+    """One call per borrower: its name, the analyst's call, the answer and the reason.
 
-    A candidate the answer key does not list is scored against neutral. A borrower the key lists that the
-    analyst never linked is shown as missing, and is wrong.
+    With an answer key, a candidate the key does not list is scored against neutral, and a borrower the
+    key lists that the analyst never linked is shown as missing, and is wrong. Without one (``answers`` is
+    None) there is nothing to score against.
     """
-    rows = [
-        _Row(
+    calls = [
+        BorrowerCall(
+            obligor_id=i.obligor_id,
             name=names.get(i.obligor_id, i.obligor_id),
             called=i.direction,
-            answer=answers.get(i.obligor_id, "neutral"),
+            answer=None if answers is None else answers.get(i.obligor_id, "neutral"),
             reason=_one_line(i.reason),
         )
         for i in assessment.impacts
     ]
+    if answers is None:
+        return calls
     seen = {i.obligor_id for i in assessment.impacts}
-    rows += [
-        _Row(
+    calls += [
+        BorrowerCall(
+            obligor_id=obligor_id,
             name=names.get(obligor_id, obligor_id),
             called=MISSING,
             answer=direction,
@@ -239,7 +449,20 @@ def _borrower_rows(
         for obligor_id, direction in answers.items()
         if obligor_id not in seen
     ]
-    return rows
+    return calls
+
+
+def _print_item(result: ItemResult, out: TextIO) -> None:
+    print(result.item.headline, file=out)
+    if result.error is not None:
+        print(f"  assessment failed: {result.error}", file=out)
+        return
+    width = max([len(OVERALL), *(len(b.name) for b in result.borrowers)])
+    for b in result.borrowers:
+        print(_line(b.name, b.called, b.answer or "", b.reason, width), file=out)
+    print(
+        _line(OVERALL, result.overall or "", result.answer or "", "", width), file=out
+    )
 
 
 def _line(name: str, called: str, answer: str, reason: str, width: int) -> str:
@@ -248,15 +471,15 @@ def _line(name: str, called: str, answer: str, reason: str, width: int) -> str:
     return f"{line}  {reason}" if reason else line
 
 
-def _accuracy_line(settings: Settings, analyst: CreditAnalyst, tally: _Tally) -> str:
+def _accuracy_line(settings: Settings, summary: RunSummary) -> str:
     parts = [
-        f"Overall direction: {tally.overall_correct}/{tally.items} correct",
-        f"per borrower: {tally.borrower_correct}/{tally.borrower_total} correct",
+        f"Overall direction: {summary.overall_correct}/{summary.items} correct",
+        f"per borrower: {summary.borrower_correct}/{summary.borrower_total} correct",
     ]
-    if tally.failed:
-        parts.append(f"{tally.failed} failed (counted wrong)")
+    if summary.failed:
+        parts.append(f"{summary.failed} failed (counted wrong)")
     parts.append(
-        f"analyst={analyst.name}"
+        f"analyst={summary.analyst}"
         + (f" model={settings.model}" if settings.analyst == "langgraph" else "")
     )
     return " · ".join(parts)

@@ -61,12 +61,29 @@ printed on stderr) and JSON logs to `logs/credsim.jsonl`. Exit codes: 0 on succe
 failed, 2 for a usage or configuration error. Settings come from flags, `CREDSIM_*` environment
 variables and `.env`; see `uv run credsim run --help`.
 
+## Dashboard
+
+```bash
+uv sync
+uv run credsim ui
+```
+
+This opens a Streamlit page at `http://localhost:8501` with three tabs: a simulated run scored against
+the hidden answers, a box to paste any news story and see the predicted impact on the lender, and the
+portfolio of companies and countries with their exposure. It is one process; there is no separate
+backend. [`docs/running-locally.md`](docs/running-locally.md) covers setup on macOS, Linux and Windows,
+the API key, a short demo script and troubleshooting.
+
 ## Status
 
-v0 is built: the seeded book (`seed/`), the news generator and its rules, both analysts, and
-`credsim run`. The tests run without a network or an API key. A live run of the LLM analyst against the
+v0 is built: the seeded book (`seed/`), the news generator and its rules, both analysts,
+`credsim run` and the Streamlit dashboard (`credsim ui`). The tests run without a network or an API
+key. A live run of the LLM analyst against the
 keyword baseline has not been checked in; it costs money, so it is left to the developer.
 
+- [`docs/running-locally.md`](docs/running-locally.md): how to start the dashboard and the CLI for a
+  local demo.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how the code is put together.
 - [`docs/intent.md`](docs/intent.md): the v0 intent, the smallest end-to-end version.
 - [`docs/future-work/intent.md`](docs/future-work/intent.md): the full design for later versions,
   covering the event taxonomy, product catalogue, observability, record and replay, and evaluation.
@@ -78,7 +95,8 @@ keyword baseline has not been checked in; it costs money, so it is left to the d
 Python 3.12+ with uv (environments and `uv.lock`), hatchling (build backend) and hatch (version bumps),
 all configured in `pyproject.toml`. pydantic-settings is the only source of configuration: every flag,
 environment variable and config value goes through one `Settings` model. `typing.Protocol` at every
-seam (`src/credsim/ports.py`), LangGraph for the analyst, Pydantic, and structlog. Tests use pytest and
+seam (`src/credsim/ports.py`), LangGraph for the analyst, Pydantic, structlog, and Streamlit for the
+dashboard (the optional `ui` extra). Tests use pytest and
 pytest-bdd and live next to the code they test (`src/credsim/<package>/tests/`); `uv run pytest` finds
 them all. Ruff and ty check first-party code under `src/` only. Pydantic Logfire and Pydantic Evals
 come with the later versions.

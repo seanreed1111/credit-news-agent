@@ -1,7 +1,8 @@
-"""The ``credsim`` command (docs/intent.md section 8): pydantic-settings ``CliApp``, one subcommand.
+"""The ``credsim`` command (docs/intent.md section 8): pydantic-settings ``CliApp`` with subcommands.
 
-``credsim run`` reads its settings from the command line, then the environment, then ``.env``. Later
-commands slot in beside ``run`` as more subcommand fields on ``Credsim``.
+``credsim run`` reads its settings from the command line, then the environment, then ``.env``.
+``credsim ui`` starts the Streamlit dashboard (``credsim.ui``). Later commands slot in beside them as
+more subcommand fields on ``Credsim``.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from pydantic_settings import (
 )
 
 from credsim import app
-from credsim.settings import ConfigurationError, RunCommand
+from credsim.settings import ConfigurationError, RunCommand, UiCommand
 
 EXIT_OK = 0
 EXIT_ITEMS_FAILED = 1
@@ -34,6 +35,7 @@ class Credsim(BaseSettings):
     model_config = SettingsConfigDict(cli_kebab_case=True)
 
     run: CliSubCommand[RunCommand]
+    ui: CliSubCommand[UiCommand]
 
     _exit_code: int = PrivateAttr(default=EXIT_OK)
 
@@ -42,9 +44,15 @@ class Credsim(BaseSettings):
         return self._exit_code
 
     def cli_cmd(self) -> None:
+        if self.ui is not None:
+            # Imported here so `credsim run` never loads Streamlit.
+            from credsim.ui.launch import launch
+
+            launch(self.ui)
+            return
         if self.run is None:
             raise ConfigurationError(
-                "a command is required: run (try 'credsim run --help')"
+                "a command is required: run or ui (try 'credsim run --help')"
             )
         summary = app.run(self.run)
         if summary.results is not None:

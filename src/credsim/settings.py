@@ -11,7 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, CliSuppress, SettingsConfigDict
 
 from credsim.contracts import DEFAULT_MODEL
@@ -79,6 +79,14 @@ class Settings(BaseSettings):
         default=None, validation_alias=AliasChoices("ANTHROPIC_API_KEY")
     )
 
+    @field_validator("anthropic_api_key", mode="after")
+    @classmethod
+    def _blank_key_is_no_key(cls, key: SecretStr | None) -> SecretStr | None:
+        """``ANTHROPIC_API_KEY=`` (as copied from ``.env.example``) means no key, not an empty one."""
+        if key is None or not key.get_secret_value().strip():
+            return None
+        return key
+
     def risk_params(self) -> RiskParams:
         """The numbers the domain needs, as one value."""
         return RiskParams(
@@ -90,3 +98,24 @@ class Settings(BaseSettings):
 
 class RunCommand(Settings):
     """Generate news, have the analyst assess it, and print the analyst's call next to the answer."""
+
+
+class UiCommand(BaseSettings):
+    """Start the Streamlit dashboard (run, paste a story, browse the book) in your browser."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="CREDSIM_UI_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        cli_kebab_case=True,
+    )
+
+    port: int = Field(default=8501, ge=1, le=65535, description="Port to serve on.")
+    address: str = Field(
+        default="localhost",
+        description="Address to listen on. localhost keeps the dashboard on this computer.",
+    )
+    headless: bool = Field(
+        default=False, description="Don't open a browser tab (for servers and tests)."
+    )

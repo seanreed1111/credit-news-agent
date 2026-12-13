@@ -23,6 +23,11 @@ dependencies = [
 [project.scripts]
 credsim = "credsim.cli:main"
 
+[project.optional-dependencies]
+ui = [
+    "streamlit>=1.68.0",
+]
+
 [tool.hatch.version]
 path = "src/credsim/__about__.py"
 
@@ -117,10 +122,12 @@ markers = [
     "graph: analyst graph tests",
     "slow: slow tests",
     "live: needs the network or a live model; skipped unless -m live",
+    "ui: the Streamlit dashboard and credsim ui",
 ]
 
 [dependency-groups]
 dev = [
+    "credsim[ui]",
     "anthropic>=2.20.0",
     "pytest>=9.2.0",
     "pytest-bdd>=9.0.1",
