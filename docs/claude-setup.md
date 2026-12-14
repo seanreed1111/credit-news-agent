@@ -1,6 +1,6 @@
 # Claude Code setup
 
-Files for coding agents working on the credit desk simulator. They sit at the repo root and assume the
+Files for coding agents working on credit-news-agent. They sit at the repo root and assume the
 v0 spec is at `docs/intent.md` and the full design at `docs/future-work/intent.md`.
 
 | File | What it does |

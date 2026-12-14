@@ -110,7 +110,7 @@ FAKE_NOTICE = (
     "the reasons are canned. Use it to show the flow, not to judge the analyst."
 )
 
-st.set_page_config(page_title="Credit desk simulator", page_icon="🏦", layout="wide")
+st.set_page_config(page_title="Credit news agent", page_icon="🏦", layout="wide")
 
 
 def _base_settings() -> Settings | None:
@@ -477,7 +477,7 @@ def _portfolio_tab(base: Settings) -> None:
     st.dataframe(country_rows(book), hide_index=True, width="stretch")
 
 
-st.title("Credit desk simulator")
+st.title("Credit news agent")
 _base = _base_settings()
 if _base is not None:
     _trusted = is_trusted_local(sys.argv[1:])

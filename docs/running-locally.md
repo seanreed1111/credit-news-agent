@@ -85,8 +85,8 @@ Open a new terminal afterwards so `uv` is on your `PATH`, then check with `uv --
 ## 3. One-time setup
 
 ```bash
-git clone https://github.com/seanreed1111/credit-risk-simulator.git
-cd credit-risk-simulator
+git clone https://github.com/seanreed1111/credit-news-agent.git
+cd credit-news-agent
 uv sync
 ```
 

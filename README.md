@@ -1,4 +1,4 @@
-# Credit Desk Simulator
+# Credit News Agent
 
 A simulated corporate credit desk. The lender has a loan book against real global companies and
 countries, takes in a stream of news, and an analyst decides whether each item is **positive, negative
@@ -13,7 +13,7 @@ ground-truth label, so the analyst can be scored against a baseline.
 companies and countries are real names, but the facilities, amounts and ratings are invented and are not
 real lending data. Nothing here describes a real bank's exposure.
 
-**Live demo:** [credit-risk-agent-demo.streamlit.app](https://credit-risk-agent-demo.streamlit.app),
+**Live demo:** [credit-news-agent-demo.streamlit.app](https://credit-news-agent-demo.streamlit.app),
 free to try with the fake LLM analyst and the keyword baseline. The real LLM analyst needs an access
 code; ask the author for one.
 
@@ -72,7 +72,7 @@ variables and `.env`; see `uv run credsim run --help`.
 
 ## Dashboard
 
-Try it online at [credit-risk-agent-demo.streamlit.app](https://credit-risk-agent-demo.streamlit.app)
+Try it online at [credit-news-agent-demo.streamlit.app](https://credit-news-agent-demo.streamlit.app)
 (it may take a moment to wake up), or run it yourself:
 
 ```bash
