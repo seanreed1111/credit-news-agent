@@ -62,7 +62,9 @@ Never commit a key, even a revoked one: history is scanned too. Add a true false
   config file anywhere else (ruff `TID251` fails CI); secrets are `SecretStr`, from env or `.env` only.
 - **A setting with only two possible values is a `bool`** named for what `true` means, `<field>_is_<value>`
   (env `CREDSIM_<FIELD>_IS_<VALUE>`), so only `true`/`false` reaches the config and code never compares
-  strings: `headless_is_on`, not `headless=yes|no`. Even the analyst choice is switches:
+  strings: `headless_is_on`, not `headless=yes|no`. Use whichever verb reads true: `is_`, `has_`, `uses_`,
+  `allows_`, `requires_`, `skips_`, `sends_`/`logs_`, `causes_` (`cache_uses_redis`, `ci_skips_slow_tests`).
+  Make `false` the safe default where you can; never a negative name (`disable_`, `no_`). Even the analyst choice is switches:
   `analyst_is_keyword` and `model_is_fake` (Sean's call, 2026-12-14); `Settings.analyst_kind` is only a label.
 - **uv** owns Python, the env, `uv.lock`, dependency groups and running things. **hatchling** is the build
   backend. **hatch** only bumps the version in `src/credsim/__about__.py`; define no hatch environments.
