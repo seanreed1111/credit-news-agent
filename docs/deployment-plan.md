@@ -3,7 +3,7 @@
 How to package credsim and put the Streamlit dashboard on a free host, so anyone with the link can try
 it without installing anything, and people Sean gives an access code to can see the real LLM analyst
 without being able to run up his Anthropic bill. **Deployed on 2026-12-13** at
-[credit-risk-agent-demo.streamlit.app](https://credit-risk-agent-demo.streamlit.app), following this
+[credit-news-agent-demo.streamlit.app](https://credit-news-agent-demo.streamlit.app), following this
 plan. [Section 6](#6-execution-steps) is written so the next session can
 carry it out step by step.
 
@@ -46,8 +46,8 @@ flowchart LR
     accTitle: The deployed demo
     accDescr: Visitors open a streamlit.app URL. Streamlit Community Cloud runs one container built from the GitHub repository's main branch with uv sync. The container runs the Streamlit server and the credsim package in one process, reads the seed book from the checkout, and writes runs and logs to temporary disk. The Secrets box holds the access code and, optionally, a demo-only Anthropic key; they reach credsim as environment variables. Only a browser session that entered the access code can call the Anthropic API, and only up to its per-session cap.
 
-    visitor(["Visitor's browser<br/>https://credsim-demo.streamlit.app"])
-    gh[("GitHub<br/>seanreed1111/credit-risk-simulator<br/>branch main")]
+    visitor(["Visitor's browser<br/>https://credit-news-agent-demo.streamlit.app"])
+    gh[("GitHub<br/>seanreed1111/credit-news-agent<br/>branch main")]
     subgraph scc["Streamlit Community Cloud (free)"]
         build["Build: uv sync from uv.lock<br/>Python 3.12"]
         subgraph proc["One process: streamlit run src/credsim/ui/dashboard.py"]
@@ -240,8 +240,8 @@ zizmor-clean (1.33.1).
    generator is fine). This is what you send to an employer.
 3. Go to `share.streamlit.io`, sign in with GitHub and allow Streamlit's GitHub app. A public repo needs
    only the default scopes. **Create app**, then deploy from GitHub: repository
-   `seanreed1111/credit-risk-simulator`, branch `main`, file path `src/credsim/ui/dashboard.py`, App URL
-   for example `credsim-demo`.
+   `seanreed1111/credit-news-agent`, branch `main`, file path `src/credsim/ui/dashboard.py`, App URL
+   `credit-news-agent-demo`.
 4. **Advanced settings**: Python **3.12**. In **Secrets**, paste this at the top level (no `[section]`
    header), with every value in quotes:
 

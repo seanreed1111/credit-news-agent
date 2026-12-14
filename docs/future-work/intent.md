@@ -1,4 +1,4 @@
-# Credit Desk Simulator: Full Design
+# Credit News Agent: Full Design
 
 > **What "v0" means here (2026-12-12).** v0 is the small first version specified in
 > [`docs/intent.md`](../intent.md). This document is the full design that later versions grow into. It was
@@ -995,7 +995,7 @@ Steps live in `tests/steps/` and are shared across features (`given`, `when`, `t
 ```
 
 ```
-credit-risk-simulator/
+credit-news-agent/
 ├── pyproject.toml          # metadata, deps + groups, hatchling backend, ruff / pyright / pytest config
 ├── uv.lock
 ├── credsim.toml            # checked-in settings defaults, no secrets

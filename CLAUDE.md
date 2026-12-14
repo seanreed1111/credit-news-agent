@@ -1,6 +1,6 @@
 # credsim: notes for coding agents
 
-Credit desk simulator: a simulated lender's book of real companies and countries, a news stream
+Credit news agent: a simulated lender's book of real companies and countries, a news stream
 (simulated or RSS), and a LangGraph analyst that says whether each item is positive, negative or
 neutral for the lender, and why. Two specs:
 

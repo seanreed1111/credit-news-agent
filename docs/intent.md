@@ -1,4 +1,4 @@
-# Credit Desk Simulator: v0 Intent
+# Credit News Agent: v0 Intent
 
 > The smallest version that shows the whole idea working: a small loan book of real companies, a
 > simulated news item with a hidden correct answer, and an LLM analyst that says whether the item is
