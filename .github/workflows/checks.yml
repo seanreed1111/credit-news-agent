@@ -109,3 +109,19 @@ jobs:
           version: "1.33.1"
           advanced-security: false
           annotations: true
+
+  # code-health (from seanreed1111/claude-plugins-for-python-devs) scores the Python files each push or pull
+  # request changed, before and after, and reports what got worse in the job summary and on the changed lines.
+  # Warn mode: it never fails the job. CODEHEALTH_GATE_IS_FAIL: "true" fails it when a file's health drops.
+  # The action and the codehealth server it runs are pinned together by this one commit SHA.
+  code-health:
+    runs-on: ubuntu-latest
+    env:
+      CODEHEALTH_GATE_IS_FAIL: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the delta compares with an earlier commit
+          persist-credentials: false
+      - name: code-health delta
+        uses: seanreed1111/claude-plugins-for-python-devs/plugins/code-health/action@5ea14b244230a7e666479d549eaa1e4d76030d7d

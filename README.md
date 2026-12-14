@@ -119,7 +119,8 @@ come with the later versions.
 
 Every pull request and every push to `main` runs Ruff (lint and format check), the tests (`uv sync
 --locked`, `ty check` and `pytest`, with no API key), git-secrets (scans the files and the full history
-for AWS keys, private keys and common API tokens) and zizmor (audits the GitHub Actions workflows for
-risky patterns such as `pull_request_target`). See
+for AWS keys, private keys and common API tokens), zizmor (audits the GitHub Actions workflows for
+risky patterns such as `pull_request_target`) and code-health (reports, without failing the build, when a
+change makes a Python file's health score worse). See
 [`.github/workflows/checks.yml`](.github/workflows/checks.yml) and the CI section of `CLAUDE.md` to run
 them locally.

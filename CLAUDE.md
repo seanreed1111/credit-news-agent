@@ -35,7 +35,13 @@ Before you say a change is done, run ruff, ty and pytest and the import checks b
 `.github/workflows/checks.yml` runs Ruff (`ruff check`, `ruff format --check`, Ruff 0.17.7, settings in
 `pyproject.toml`), git-secrets (AWS patterns plus the patterns in `scripts/git-secrets-setup.sh`, over
 the tracked files and the whole history) and zizmor 1.33.1 (audits `.github/workflows/`; any finding fails
-the job). Check a workflow change locally with `uvx zizmor@1.33.1 .`. Keep every workflow on `pull_request`
+the job). It also runs code-health (the `code-health` job, warn mode): it scores the Python files each
+push or pull request changed and reports what got worse in the job summary and on the changed lines,
+without failing the job. Read those findings for your own changes and fix what you made worse. Run the
+same check locally with `uvx --from "git+https://github.com/seanreed1111/claude-plugins-for-python-devs#subdirectory=plugins/code-health/server" codehealth delta`.
+Setting `CODEHEALTH_GATE_IS_FAIL: "true"` in that job's `env` makes a drop in a file's health fail it;
+the action is pinned to one commit of the plugin repo, moved on purpose. Check a workflow change locally
+with `uvx zizmor@1.33.1 .`. Keep every workflow on `pull_request`
 (never `pull_request_target`), with `permissions: contents: read`, actions pinned to a commit SHA and
 `persist-credentials: false` on checkout. To run the secrets scan locally, install
 [git-secrets](https://github.com/awslabs/git-secrets), then:
