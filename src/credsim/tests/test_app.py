@@ -9,7 +9,7 @@ import pytest
 
 from credsim import app
 from credsim.domain.models import Assessment, NewsItem
-from credsim.settings import ConfigurationError, Settings
+from credsim.settings import ConfigurationError, Settings, analyst_switches
 from credsim.tests.bdd.steps.settings_steps import clean_environment
 from credsim.tests.builders import make_assessment, make_truth
 from credsim.tests.fakes import FakeLlmClient, InMemoryAssessmentStore
@@ -22,7 +22,7 @@ def settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Settings:
     return Settings(
         n=6,
         seed=42,
-        analyst="keyword",
+        analyst_is_keyword=True,
         book_dir=SEED_DIR,
         runs_dir=tmp_path / "runs",
         log_file=tmp_path / "logs" / "credsim.jsonl",
@@ -34,7 +34,7 @@ def test_a_langgraph_run_with_no_key_and_no_model_fails_before_writing_anything(
 ) -> None:
     out = StringIO()
     with pytest.raises(ConfigurationError, match="ANTHROPIC_API_KEY"):
-        app.run(settings.model_copy(update={"analyst": "langgraph"}), out=out)
+        app.run(settings.model_copy(update=analyst_switches("langgraph")), out=out)
     assert out.getvalue() == ""
     assert not settings.runs_dir.exists()
     assert not settings.log_file.exists()
@@ -42,7 +42,7 @@ def test_a_langgraph_run_with_no_key_and_no_model_fails_before_writing_anything(
 
 def test_an_injected_model_needs_no_key(settings: Settings) -> None:
     summary = app.run(
-        settings.model_copy(update={"analyst": "langgraph", "n": 1}),
+        settings.model_copy(update={**analyst_switches("langgraph"), "n": 1}),
         llm=FakeLlmClient(
             [[]]
         ),  # one scripted reply, empty: the candidates become "not assessed"
@@ -71,7 +71,7 @@ def test_two_runs_with_the_same_settings_get_different_run_ids(
 def test_a_failed_item_counts_as_wrong_in_the_overall_total(settings: Settings) -> None:
     out = StringIO()
     summary = app.run(
-        settings.model_copy(update={"analyst": "langgraph", "n": 2}),
+        settings.model_copy(update={**analyst_switches("langgraph"), "n": 2}),
         llm=FakeLlmClient([RuntimeError("boom"), RuntimeError("boom")]),
         store=InMemoryAssessmentStore(),
         out=out,
@@ -86,7 +86,7 @@ def test_a_failed_item_counts_as_wrong_in_the_overall_total(settings: Settings) 
 def test_a_failed_item_is_not_stored(settings: Settings) -> None:
     store = InMemoryAssessmentStore()
     app.run(
-        settings.model_copy(update={"analyst": "langgraph", "n": 1}),
+        settings.model_copy(update={**analyst_switches("langgraph"), "n": 1}),
         llm=FakeLlmClient([RuntimeError("boom")]),
         store=store,
         out=StringIO(),
@@ -237,7 +237,7 @@ def test_a_pasted_story_naming_no_borrower_has_no_calls(settings: Settings) -> N
 def test_a_pasted_story_with_the_llm_analyst_needs_a_key(settings: Settings) -> None:
     with pytest.raises(ConfigurationError, match="ANTHROPIC_API_KEY"):
         app.assess_story(
-            settings.model_copy(update={"analyst": "langgraph"}), "Apple cuts jobs"
+            settings.model_copy(update=analyst_switches("langgraph")), "Apple cuts jobs"
         )
 
 
@@ -280,7 +280,7 @@ def test_the_book_view_lists_every_borrower_and_country_with_exposure(
 def test_a_fake_run_needs_no_key_and_runs_the_langgraph_analyst(
     settings: Settings,
 ) -> None:
-    fake = settings.model_copy(update={"analyst": "fake"})
+    fake = settings.model_copy(update=analyst_switches("fake"))
     assert fake.anthropic_api_key is None
     out = StringIO()
     summary = app.run(fake, store=InMemoryAssessmentStore(), out=out)
@@ -294,7 +294,7 @@ def test_a_fake_run_needs_no_key_and_runs_the_langgraph_analyst(
 
 
 def test_a_fake_run_is_the_same_every_time(settings: Settings) -> None:
-    fake = settings.model_copy(update={"analyst": "fake"})
+    fake = settings.model_copy(update=analyst_switches("fake"))
     first: list[app.ItemResult] = []
     second: list[app.ItemResult] = []
     app.simulate(fake, store=InMemoryAssessmentStore(), on_item=first.append)
@@ -307,7 +307,7 @@ def test_a_fake_run_is_the_same_every_time(settings: Settings) -> None:
 
 def test_a_pasted_story_with_the_fake_model_gives_reasons(settings: Settings) -> None:
     result = app.assess_story(
-        settings.model_copy(update={"analyst": "fake"}),
+        settings.model_copy(update=analyst_switches("fake")),
         "Brazil's real fell 20% against the dollar\nCapital left the country.",
     )
     calls = {b.name: b.called for b in result.borrowers}
@@ -318,9 +318,10 @@ def test_a_pasted_story_with_the_fake_model_gives_reasons(settings: Settings) ->
 def test_model_name_follows_the_analyst(settings: Settings) -> None:
     assert app.model_name(settings) is None
     assert (
-        app.model_name(settings.model_copy(update={"analyst": "fake"})) == "fake-model"
+        app.model_name(settings.model_copy(update=analyst_switches("fake")))
+        == "fake-model"
     )
     assert (
-        app.model_name(settings.model_copy(update={"analyst": "langgraph"}))
+        app.model_name(settings.model_copy(update=analyst_switches("langgraph")))
         == settings.model
     )

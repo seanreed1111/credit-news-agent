@@ -78,7 +78,7 @@ def test_the_demo_settings_default_to_the_fake_model_a_small_cap_and_no_code(
 ) -> None:
     clean_environment(monkeypatch, tmp_path)
     settings = Settings()
-    assert settings.demo_default_analyst == "fake"
+    assert settings.demo_default_analyst_is_keyword is False
     assert settings.demo_real_item_limit == 10
     assert settings.demo_access_code is None
 
@@ -89,14 +89,17 @@ def test_the_demo_settings_come_from_credsim_environment_variables(
     clean_environment(monkeypatch, tmp_path)
     monkeypatch.setenv("CREDSIM_DEMO_ACCESS_CODE", "correct-horse-battery")
     monkeypatch.setenv("CREDSIM_DEMO_REAL_ITEM_LIMIT", "4")
-    monkeypatch.setenv("CREDSIM_DEMO_DEFAULT_ANALYST", "keyword")
+    monkeypatch.setenv("CREDSIM_DEMO_DEFAULT_ANALYST_IS_KEYWORD", "true")
     settings = Settings()
     assert settings.demo_access_code is not None
     assert settings.demo_access_code.get_secret_value() == "correct-horse-battery"
     assert "correct-horse-battery" not in repr(settings)
-    assert (settings.demo_real_item_limit, settings.demo_default_analyst) == (
+    assert (
+        settings.demo_real_item_limit,
+        settings.demo_default_analyst_is_keyword,
+    ) == (
         4,
-        "keyword",
+        True,
     )
 
 

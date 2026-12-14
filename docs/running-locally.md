@@ -142,14 +142,16 @@ The dashboard rebuilds its settings on every click, so after you edit `.env` jus
 
 ### Which analyst to demo
 
-There are three choices, in the sidebar (under **Who judges each news item?**) and as `--analyst` (or
-`CREDSIM_ANALYST`):
+There are three choices, in the sidebar (under **Who judges each news item?**). On the command line two
+true/false switches pick them: `--analyst-is-keyword` (`CREDSIM_ANALYST_IS_KEYWORD`) and `--model-is-fake`
+(`CREDSIM_MODEL_IS_FAKE`), both `false` by default. `--model-is-fake` is ignored when
+`--analyst-is-keyword` is `true`.
 
-| Choice | `--analyst` | Key | Cost | What answers |
+| Choice | Flags | Key | Cost | What answers |
 |---|---|---|---|---|
-| **Keyword baseline** | `keyword` | no | free | mood words in the headline |
-| **LLM analyst with a fake model** | `fake` | no | free | the full three-node LangGraph, with fixed rules of thumb in `adapters/llm/fake_model.py` answering in place of a model |
-| **LLM analyst with Claude** | `langgraph` (command-line default) | yes | paid, one call per item | the full three-node LangGraph and Claude |
+| **Keyword baseline** | `--analyst-is-keyword true` | no | free | mood words in the headline |
+| **LLM analyst with a fake model** | `--model-is-fake true` | no | free | the full three-node LangGraph, with fixed rules of thumb in `adapters/llm/fake_model.py` answering in place of a model |
+| **LLM analyst with Claude** | neither (command-line default) | yes | paid, one call per item | the full three-node LangGraph and Claude |
 
 The fake model sits behind the same `LlmClient` seam as the real one, so everything else (prompt,
 forced `record_assessment` call, per-borrower reasons, aggregation by exposure) runs exactly as it does
@@ -234,13 +236,13 @@ ratings are invented, and SimWire news is generated.
 The same loop prints to the terminal:
 
 ```bash
-uv run credsim run --analyst keyword --n 6 --seed 42   # free, no key
-uv run credsim run --analyst fake --n 6 --seed 42      # LangGraph flow, fake model: free, no key
+uv run credsim run --analyst-is-keyword true --n 6 --seed 42   # free, no key
+uv run credsim run --model-is-fake true --n 6 --seed 42      # LangGraph flow, fake model: free, no key
 uv run credsim run --n 10 --seed 42                    # LLM analyst, needs the key, paid
 ```
 
-To make the fake model the default for a session, set `CREDSIM_ANALYST=fake` (bash: `export
-CREDSIM_ANALYST=fake`; PowerShell: `$env:CREDSIM_ANALYST = 'fake'`) or put it in `.env`. A fake run's
+To make the fake model the default for a session, set `CREDSIM_MODEL_IS_FAKE=true` (bash: `export
+CREDSIM_MODEL_IS_FAKE=true`; PowerShell: `$env:CREDSIM_MODEL_IS_FAKE = 'true'`) or put it in `.env`. A fake run's
 last line ends `analyst=langgraph model=fake-model`, and its saved run id contains `fake`.
 
 Exit codes: 0 ok, 1 some items failed, 2 a usage or configuration error.

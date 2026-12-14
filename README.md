@@ -21,7 +21,7 @@ code; ask the author for one.
 
 ```bash
 uv sync
-uv run credsim run --analyst keyword --n 6 --seed 42
+uv run credsim run --analyst-is-keyword true --n 6 --seed 42
 ```
 
 This needs no API key. It prints each item with the analyst's call next to the right answer, and ends
@@ -60,7 +60,7 @@ and it costs money:
 ANTHROPIC_API_KEY=... uv run credsim run --n 10 --seed 42
 ```
 
-To show that same flow with no key and no cost, `--analyst fake` swaps the model for fixed rules of
+To show that same flow with no key and no cost, `--model-is-fake true` swaps the model for fixed rules of
 thumb (`src/credsim/adapters/llm/fake_model.py`). Every reason it gives starts with `[fake model]`, and
 its score on simulated news says nothing about an LLM; see
 [docs/running-locally.md](docs/running-locally.md#which-analyst-to-demo).

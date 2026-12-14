@@ -362,9 +362,9 @@ def _analyst(
     params: RiskParams,
     llm: LlmClient | None,
 ) -> CreditAnalyst:
-    if settings.analyst == "keyword":
+    if settings.analyst_is_keyword:
         return KeywordBaselineAnalyst(portfolio, params)
-    if settings.analyst == "fake":
+    if settings.model_is_fake:
         # The same LangGraph analyst, with rules of thumb answering in place of a model: no key, no cost.
         return LangGraphAnalyst(
             portfolio, llm or FakeModelClient(), params, model=FAKE_MODEL
@@ -375,11 +375,9 @@ def _analyst(
 
 def model_name(settings: Settings) -> str | None:
     """The model behind the chosen analyst: the real one, the fake one, or None for the keyword baseline."""
-    if settings.analyst == "langgraph":
-        return settings.model
-    if settings.analyst == "fake":
-        return FAKE_MODEL
-    return None
+    if settings.analyst_is_keyword:
+        return None
+    return FAKE_MODEL if settings.model_is_fake else settings.model
 
 
 def _live_llm(settings: Settings) -> LlmClient:
@@ -387,7 +385,7 @@ def _live_llm(settings: Settings) -> LlmClient:
     if key is None:
         raise ConfigurationError(
             "the langgraph analyst needs an API key: set ANTHROPIC_API_KEY in the environment or in "
-            ".env, or run with --analyst fake or --analyst keyword, which need no key."
+            ".env, or run with --model-is-fake true or --analyst-is-keyword true, which need no key."
         )
     # Imported here so a keyword run does not load the vendor SDK.
     from langchain_anthropic import ChatAnthropic
@@ -397,7 +395,7 @@ def _live_llm(settings: Settings) -> LlmClient:
 
 def _run_id(settings: Settings) -> str:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    return f"{stamp}-{settings.analyst}-s{settings.seed}-{uuid.uuid4().hex[:6]}"
+    return f"{stamp}-{settings.analyst_kind}-s{settings.seed}-{uuid.uuid4().hex[:6]}"
 
 
 # --- one item ----------------------------------------------------------------------------------

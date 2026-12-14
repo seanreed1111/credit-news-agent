@@ -18,7 +18,7 @@ from credsim.ui.examples import EXAMPLE_STORIES
 def settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Settings:
     clean_environment(monkeypatch, tmp_path)
     return Settings(
-        analyst="fake",
+        model_is_fake=True,
         book_dir=SEED_DIR,
         runs_dir=tmp_path / "runs",
         log_file=tmp_path / "logs" / "credsim.jsonl",

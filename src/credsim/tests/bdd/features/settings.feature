@@ -10,7 +10,9 @@ Feature: Configuration
     When the settings are loaded
     Then the setting "n" is "10"
     And the setting "seed" is "42"
-    And the setting "analyst" is "langgraph"
+    And the setting "analyst_is_keyword" is "False"
+    And the setting "model_is_fake" is "False"
+    And the setting "analyst_kind" is "langgraph"
     And the setting "model" is "claude-sonnet-5-5"
     And the setting "book_dir" is "seed"
     And the setting "runs_dir" is "runs"
@@ -57,10 +59,28 @@ Feature: Configuration
     When the settings are loaded
     Then the setting "n" is "10"
 
-  Scenario: An unknown analyst is rejected
-    Given the environment variable "CREDSIM_ANALYST" is "gpt"
+  Scenario: An analyst switch that is not true or false is rejected
+    Given the environment variable "CREDSIM_ANALYST_IS_KEYWORD" is "gpt"
     When I try to load the settings
-    Then the settings are rejected mentioning "analyst"
+    Then the settings are rejected mentioning "analyst_is_keyword"
+
+  Scenario Outline: Two switches pick the analyst
+    Given the environment variable "CREDSIM_ANALYST_IS_KEYWORD" is "<keyword>"
+    And the environment variable "CREDSIM_MODEL_IS_FAKE" is "<fake>"
+    When the settings are loaded
+    Then the setting "analyst_kind" is "<analyst>"
+
+    Examples:
+      | keyword | fake  | analyst   |
+      | false   | false | langgraph |
+      | false   | true  | fake      |
+      | true    | false | keyword   |
+      | true    | true  | keyword   |
+
+  Scenario: The old analyst setting is not read
+    Given the environment variable "CREDSIM_ANALYST" is "keyword"
+    When the settings are loaded
+    Then the setting "analyst_kind" is "langgraph"
 
   Scenario: The exposure parameters are handed to the domain as one value
     Given the environment variable "CREDSIM_CCF_COMMITTED" is "0.50"

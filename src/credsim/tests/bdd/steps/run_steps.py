@@ -22,7 +22,7 @@ from credsim.domain.exposure import RiskParams
 from credsim.domain.linking import find_candidates
 from credsim.domain.models import NewsItem
 from credsim.ports import PortfolioRepository
-from credsim.settings import AnalystKind, Settings
+from credsim.settings import AnalystKind, Settings, analyst_switches
 from credsim.tests.bdd.steps.settings_steps import SENTINEL_KEY, clean_environment
 from credsim.tests.builders import item_text
 from credsim.tests.fakes import FakeLlmClient, InMemoryAssessmentStore
@@ -164,7 +164,7 @@ def _settings(
     return Settings(
         n=n,
         seed=seed,
-        analyst=analyst,
+        **analyst_switches(analyst),
         book_dir=SEED_DIR,
         runs_dir=dirs.runs_dir,
         log_file=dirs.log_file,

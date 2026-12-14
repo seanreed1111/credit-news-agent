@@ -1,4 +1,4 @@
-"""``LlmClient`` that answers with lender-side rules of thumb instead of a model (``--analyst fake``).
+"""``LlmClient`` that answers with lender-side rules of thumb instead of a model (``--model-is-fake true``).
 
 For demos with no API key: the LangGraph analyst runs exactly as it does live (find exposed borrowers,
 one forced ``record_assessment`` call, aggregate by exposure), but this client answers the call. It makes

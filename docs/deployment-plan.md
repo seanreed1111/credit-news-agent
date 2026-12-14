@@ -171,7 +171,7 @@ people do.
   refused before anything is called, with a message saying how many are left and that the fake model is
   free ([`src/credsim/ui/dashboard.py::226`](../src/credsim/ui/dashboard.py#L226)). The sidebar shows
   what is left. A gated session cannot change the model name either.
-- **The default.** `demo_default_analyst` (default `fake`) is what a gated visitor starts on
+- **The default.** `demo_default_analyst_is_keyword` (default `false`: the fake model; `true`: the keyword baseline) is what a gated visitor starts on
   ([`src/credsim/settings.py::96`](../src/credsim/settings.py#L96)).
 
 **What the cap does not stop.** It is per browser session, so someone with the code can open a new tab
@@ -252,8 +252,8 @@ zizmor-clean (1.33.1).
    CREDSIM_DEMO_ACCESS_CODE = "<12 or more random characters>"
    # Most news items one unlocked browser session may send to Claude.
    CREDSIM_DEMO_REAL_ITEM_LIMIT = "10"
-   # What a visitor starts on: "fake" or "keyword".
-   CREDSIM_DEMO_DEFAULT_ANALYST = "fake"
+   # What a visitor starts on: "false" for the fake model, "true" for the keyword baseline.
+   CREDSIM_DEMO_DEFAULT_ANALYST_IS_KEYWORD = "false"
    # Throwaway disk.
    CREDSIM_RUNS_DIR = "/tmp/credsim/runs"
    CREDSIM_LOG_FILE = "/tmp/credsim/logs/credsim.jsonl"
@@ -272,7 +272,7 @@ save, and reboot the app so every setting is read fresh.
 - Portfolio tab lists the six borrowers. If it says the book is missing, the working folder is not the
   repository root: add `CREDSIM_BOOK_DIR` with the absolute path the build log shows, plus `/seed`.
 - Simulated run with seed 42 on the keyword baseline matches
-  `uv run credsim run --analyst keyword --n 6 --seed 42` locally.
+  `uv run credsim run --analyst-is-keyword true --n 6 --seed 42` locally.
 - The sidebar starts on the fake model and offers no real LLM until the code is entered; a wrong code is
   refused. (Claude checks this without the code.)
 - Sean enters the code, runs a few items with Claude, and sees the remaining count drop and the run

@@ -22,7 +22,12 @@ from streamlit.delta_generator import DeltaGenerator
 
 from credsim import app
 from credsim.domain.models import SIMULATED_SOURCE
-from credsim.settings import AnalystKind, ConfigurationError, Settings
+from credsim.settings import (
+    AnalystKind,
+    ConfigurationError,
+    Settings,
+    analyst_switches,
+)
 from credsim.ui.access import (
     MAX_CODE_ATTEMPTS,
     MIN_CODE_LENGTH,
@@ -186,9 +191,8 @@ def _sidebar(base: Settings, *, trusted: bool) -> _Choice:
     real_offered = trusted or (has_key and _unlocked())
     st.sidebar.header("Analyst")
     choices: list[AnalystKind] = ["keyword", "fake"] + ([REAL] if real_offered else [])
-    default: AnalystKind = REAL if trusted and has_key else base.demo_default_analyst
-    if default not in choices:
-        default = "fake"
+    start: AnalystKind = "keyword" if base.demo_default_analyst_is_keyword else "fake"
+    default: AnalystKind = REAL if trusted and has_key else start
     analyst = st.sidebar.radio(
         "Who judges each news item?",
         choices,
@@ -326,7 +330,7 @@ def _run_tab(base: Settings, choice: _Choice, run: _RunSettings) -> None:
     ):
         settings = base.model_copy(
             update={
-                "analyst": choice.analyst,
+                **analyst_switches(choice.analyst),
                 "model": choice.model,
                 "n": run.n,
                 "seed": run.seed,
@@ -411,7 +415,7 @@ def _story_tab(base: Settings, choice: _Choice) -> None:
         base, choice, 1
     ):
         settings = base.model_copy(
-            update={"analyst": choice.analyst, "model": choice.model}
+            update={**analyst_switches(choice.analyst), "model": choice.model}
         )
         try:
             with st.spinner("Assessing…"), _run_lock():

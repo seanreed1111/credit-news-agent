@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, CliSuppress, SettingsConfigDict
@@ -17,7 +17,18 @@ from pydantic_settings import BaseSettings, CliSuppress, SettingsConfigDict
 from credsim.contracts import DEFAULT_MODEL
 from credsim.domain.exposure import RiskParams
 
+# Not a setting: a label for the analyst the switches pick, used in run ids, logs and the dashboard.
 AnalystKind = Literal["langgraph", "keyword", "fake"]
+
+
+class AnalystSwitches(TypedDict):
+    analyst_is_keyword: bool
+    model_is_fake: bool
+
+
+def analyst_switches(kind: AnalystKind) -> AnalystSwitches:
+    """The two settings that pick this analyst, for ``Settings(**...)`` or ``model_copy(update=...)``."""
+    return {"analyst_is_keyword": kind == "keyword", "model_is_fake": kind == "fake"}
 
 
 class ConfigurationError(Exception):
@@ -40,9 +51,14 @@ class Settings(BaseSettings):
     seed: int = Field(
         default=42, description="Seed: the same seed gives the same items."
     )
-    analyst: AnalystKind = Field(
-        default="langgraph",
-        description="Which analyst assesses the news: langgraph (real model, paid), fake (LangGraph flow with a rule-based fake model, free) or keyword (baseline, free).",
+    # Each switch has two values only, so it is a bool named for what true means (CLAUDE.md).
+    analyst_is_keyword: bool = Field(
+        default=False,
+        description="true: the keyword baseline assesses the news (free, no key). false: the LangGraph analyst.",
+    )
+    model_is_fake: bool = Field(
+        default=False,
+        description="true: the LangGraph analyst runs on a rule-based fake model (free, no key). false: on the real model (paid). Ignored when analyst-is-keyword is true.",
     )
     model: str = Field(
         default=DEFAULT_MODEL, description="Model for the langgraph analyst."
@@ -93,9 +109,9 @@ class Settings(BaseSettings):
         le=200,
         description="Most news items one unlocked dashboard session may send to the paid model.",
     )
-    demo_default_analyst: CliSuppress[AnalystKind] = Field(
-        default="fake",
-        description="The analyst a dashboard visitor starts on. The paid one only once unlocked.",
+    demo_default_analyst_is_keyword: CliSuppress[bool] = Field(
+        default=False,
+        description="true: a dashboard visitor starts on the keyword baseline. false: on the LLM analyst with the fake model. The paid one only once unlocked.",
     )
 
     @field_validator("anthropic_api_key", "demo_access_code", mode="after")
@@ -106,6 +122,13 @@ class Settings(BaseSettings):
         if key is None or not key.get_secret_value().strip():
             return None
         return key
+
+    @property
+    def analyst_kind(self) -> AnalystKind:
+        """The analyst the two switches pick, as a label: keyword, fake or langgraph."""
+        if self.analyst_is_keyword:
+            return "keyword"
+        return "fake" if self.model_is_fake else "langgraph"
 
     def risk_params(self) -> RiskParams:
         """The numbers the domain needs, as one value."""

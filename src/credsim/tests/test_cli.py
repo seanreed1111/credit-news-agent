@@ -35,14 +35,14 @@ def _headlines(out: str) -> list[str]:
 def test_the_item_count_flag_works_in_every_spelling(
     workdir: Path, capsys: pytest.CaptureFixture[str], flag: list[str]
 ) -> None:
-    assert cli.main(["run", "--analyst", "keyword", *flag]) == 0
+    assert cli.main(["run", "--analyst-is-keyword", "true", *flag]) == 0
     assert len(_headlines(capsys.readouterr().out)) == 4
 
 
 def test_other_long_flags_are_not_rewritten(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code = cli.main(["run", "--analyst", "keyword", "--n", "2", "--seed", "7"])
+    code = cli.main(["run", "--analyst-is-keyword", "true", "--n", "2", "--seed", "7"])
     assert code == 0
     assert len(_headlines(capsys.readouterr().out)) == 2
 
@@ -50,7 +50,7 @@ def test_other_long_flags_are_not_rewritten(
 def test_the_results_path_goes_to_stderr_and_stdout_stays_clean(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    cli.main(["run", "--analyst", "keyword", "--n", "2"])
+    cli.main(["run", "--analyst-is-keyword", "true", "--n", "2"])
     captured = capsys.readouterr()
     assert "results:" in captured.err
     assert "assessments.jsonl" in captured.err
@@ -63,7 +63,7 @@ def test_the_results_path_goes_to_stderr_and_stdout_stays_clean(
 def test_an_api_key_on_the_command_line_is_refused_and_never_echoed(
     workdir: Path, capsys: pytest.CaptureFixture[str], flag: list[str]
 ) -> None:
-    code = cli.main(["run", "--analyst", "keyword", *flag])
+    code = cli.main(["run", "--analyst-is-keyword", "true", *flag])
     captured = capsys.readouterr()
     assert code == cli.EXIT_USAGE
     assert "ANTHROPIC_API_KEY" in captured.err
@@ -75,29 +75,30 @@ def test_an_api_key_on_the_command_line_is_refused_and_never_echoed(
 def test_a_missing_key_message_says_how_to_fix_it(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code = cli.main(["run", "--analyst", "langgraph"])
+    code = cli.main(["run", "--analyst-is-keyword", "false"])
     err = capsys.readouterr().err
     assert code == cli.EXIT_USAGE
     assert "ANTHROPIC_API_KEY" in err
-    assert "--analyst keyword" in err
+    assert "--analyst-is-keyword true" in err
+    assert "--model-is-fake true" in err
     assert "Traceback" not in err
 
 
 def test_a_bad_value_from_the_environment_is_a_usage_error_not_a_traceback(
     workdir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("CREDSIM_ANALYST", "gpt")
+    monkeypatch.setenv("CREDSIM_ANALYST_IS_KEYWORD", "gpt")
     code = cli.main(["run"])
     err = capsys.readouterr().err
     assert code == cli.EXIT_USAGE
-    assert "analyst" in err
+    assert "analyst_is_keyword" in err
     assert "Traceback" not in err
 
 
 def test_zero_items_is_refused(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code = cli.main(["run", "--analyst", "keyword", "--n", "0"])
+    code = cli.main(["run", "--analyst-is-keyword", "true", "--n", "0"])
     assert code == cli.EXIT_USAGE
     assert "n" in capsys.readouterr().err
 
@@ -106,7 +107,7 @@ def test_a_missing_book_folder_names_the_setting_that_fixes_it(
     workdir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("CREDSIM_BOOK_DIR", str(workdir / "no-such-folder"))
-    code = cli.main(["run", "--analyst", "keyword"])
+    code = cli.main(["run", "--analyst-is-keyword", "true"])
     captured = capsys.readouterr()
     assert code == cli.EXIT_USAGE
     assert "CREDSIM_BOOK_DIR" in captured.err
@@ -127,7 +128,8 @@ def test_run_help_does_not_offer_an_api_key_flag(
     assert cli.main(["run", "--help"]) == 0
     out = capsys.readouterr().out
     assert "api-key" not in out.lower()
-    assert "--analyst" in out
+    assert "--analyst-is-keyword" in out
+    assert "--model-is-fake" in out
     assert "--book-dir" in out
 
 
@@ -149,7 +151,7 @@ def test_the_exit_code_is_one_when_some_items_failed(
         )
 
     monkeypatch.setattr(app, "run", fake_run)
-    assert cli.main(["run", "--analyst", "keyword"]) == cli.EXIT_ITEMS_FAILED
+    assert cli.main(["run", "--analyst-is-keyword", "true"]) == cli.EXIT_ITEMS_FAILED
     assert "results:" not in capsys.readouterr().err  # no file, no path to print
 
 
@@ -167,7 +169,7 @@ def test_no_command_is_a_usage_error_that_names_run(
 def test_the_demo_access_code_on_the_command_line_is_refused_and_never_echoed(
     workdir: Path, capsys: pytest.CaptureFixture[str], flag: list[str]
 ) -> None:
-    code = cli.main(["run", "--analyst", "keyword", *flag])
+    code = cli.main(["run", "--analyst-is-keyword", "true", *flag])
     captured = capsys.readouterr()
     assert code == cli.EXIT_USAGE
     assert "CREDSIM_DEMO_ACCESS_CODE" in captured.err

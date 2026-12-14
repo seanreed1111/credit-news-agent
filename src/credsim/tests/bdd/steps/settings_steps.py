@@ -21,7 +21,8 @@ ENV_NAMES = [
         for n in (
             "N",
             "SEED",
-            "ANALYST",
+            "ANALYST_IS_KEYWORD",
+            "MODEL_IS_FAKE",
             "MODEL",
             "BOOK_DIR",
             "RUNS_DIR",
@@ -32,7 +33,7 @@ ENV_NAMES = [
             "ANTHROPIC_API_KEY",
             "DEMO_ACCESS_CODE",
             "DEMO_REAL_ITEM_LIMIT",
-            "DEMO_DEFAULT_ANALYST",
+            "DEMO_DEFAULT_ANALYST_IS_KEYWORD",
         )
     ),
 ]

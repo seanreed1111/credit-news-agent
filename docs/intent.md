@@ -318,7 +318,7 @@ run loop. It is the only module that imports from `adapters/` (CLAUDE.md rule 2)
 
 ```bash
 uv sync
-uv run credsim run --analyst keyword                 # no API key needed
+uv run credsim run --analyst-is-keyword true                 # no API key needed
 export ANTHROPIC_API_KEY=...                          # or put it in .env
 uv run credsim run --n 10 --seed 42                   # the LLM analyst (default)
 ```
@@ -335,7 +335,7 @@ Overall direction: 9/10 correct · per borrower: 12/13 correct · analyst=langgr
 ```
 
 **Config** (pydantic-settings, the only source, full spec §12.1 trimmed): one `Settings` model in
-`settings.py`, `CREDSIM_` prefix. Fields: `n` (10), `seed` (42), `analyst` (`langgraph` | `keyword`),
+`settings.py`, `CREDSIM_` prefix. Fields: `n` (10), `seed` (42), `analyst_is_keyword` (false; true picks the keyword baseline),
 `model` (`claude-sonnet-5-5`), `book_dir` (`seed/`), `runs_dir` (`runs/`), `log_file`
 (`logs/credsim.jsonl`), `ccf_committed` (0.40), `ccf_cancellable` (0.10), `neutral_band` (0.10), and `anthropic_api_key` as a
 `SecretStr` read from `ANTHROPIC_API_KEY`. Precedence: CLI flags, then environment, then `.env`, then
@@ -351,7 +351,7 @@ against the answers, the book, and settings (items, seed, model). It runs in the
 `app.book_view`; it imports no adapter. Streamlit is the optional `ui` extra, pulled in by the `dev`
 group. [`running-locally.md`](running-locally.md) is the how-to.
 
-**Fake model** (added after v0, 2026-12-13): `--analyst fake` (or `CREDSIM_ANALYST=fake`, or the
+**Fake model** (added after v0, 2026-12-13): `--model-is-fake true` (or `CREDSIM_MODEL_IS_FAKE=true`, or the
 dashboard's "LLM analyst, FAKE model") runs the LangGraph analyst with `adapters/llm/fake_model.py`
 answering the forced tool call from the prompt text with fixed rules of thumb. It needs no key, costs
 nothing, is deterministic, and labels every reason `[fake model]`. It exists to demo the flow; its score
@@ -450,7 +450,7 @@ touching ground truth, `domain/` importing only `domain/`) apply from the first 
 
 ## 12. Done when
 
-1. From a fresh clone, `uv sync && uv run credsim run --analyst keyword` prints ten items with answers and
+1. From a fresh clone, `uv sync && uv run credsim run --analyst-is-keyword true` prints ten items with answers and
    an accuracy line, with no API key.
 2. With a key, `uv run credsim run --n 10 --seed 42` does the same with the LLM analyst, writes
    `runs/<run_id>/assessments.jsonl` and logs to `logs/credsim.jsonl`.
@@ -518,8 +518,10 @@ code and tests. Change one here and in the code together.
 
 - `credsim run` exit codes: 0 all items assessed, 1 some items failed, 2 usage or configuration error
   (bad flag or value, missing `ANTHROPIC_API_KEY` for the `langgraph` analyst, unreadable book).
-- `--analyst` takes `langgraph` (default), `keyword` or `fake`. `fake` is the LangGraph analyst with a
-  rule-based `LlmClient` in place of Claude; the accuracy line shows `model=fake-model`.
+- Two true/false switches pick the analyst (2026-12-14, the boolean naming rule): `--analyst-is-keyword`
+  (keyword baseline) and `--model-is-fake` (the LangGraph analyst with a rule-based `LlmClient` in place
+  of Claude; the accuracy line shows `model=fake-model`). Both default to `false`, the paid LangGraph
+  analyst; `--model-is-fake` is ignored when `--analyst-is-keyword` is `true`.
 - The results file path is printed on stderr, so stdout holds only the report.
 - A pasted story in the dashboard becomes a `NewsItem` with the first non-empty line as headline, the
   rest as body, `source="Pasted"` and `is_simulated=False`. It is assessed and logged, never scored or

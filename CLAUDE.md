@@ -22,7 +22,7 @@ uv run pytest                    # discovers every <pkg>/tests under src/; no ne
 uv run pytest src/credsim/domain      # the tests of one package
 uv run pytest -k <name> -x       # one test, stop at first failure
 uv run pytest -m bdd             # pytest-bdd behaviour specs only
-uv run credsim run --analyst fake --n 6 --seed 42   # LangGraph flow with the rule-based fake model: no key, no cost
+uv run credsim run --model-is-fake true --n 6 --seed 42   # LangGraph flow with the rule-based fake model: no key, no cost
 uv run credsim ui                # the Streamlit dashboard at http://localhost:8501 (docs/running-locally.md)
 uv build                         # sdist + wheel via hatchling
 uvx hatch version minor          # bump the version (hatch does versions only; uv owns envs)
@@ -56,8 +56,8 @@ Never commit a key, even a revoked one: history is scanned too. Add a true false
   config file anywhere else (ruff `TID251` fails CI); secrets are `SecretStr`, from env or `.env` only.
 - **A setting with only two possible values is a `bool`** named for what `true` means, `<field>_is_<value>`
   (env `CREDSIM_<FIELD>_IS_<VALUE>`), so only `true`/`false` reaches the config and code never compares
-  strings: `headless_is_on`, not `headless=yes|no`. A choice that can grow past two values, such as which
-  analyst adapter to use, stays a `Literal[...]` of names even while it has two.
+  strings: `headless_is_on`, not `headless=yes|no`. Even the analyst choice is switches:
+  `analyst_is_keyword` and `model_is_fake` (Sean's call, 2026-12-14); `Settings.analyst_kind` is only a label.
 - **uv** owns Python, the env, `uv.lock`, dependency groups and running things. **hatchling** is the build
   backend. **hatch** only bumps the version in `src/credsim/__about__.py`; define no hatch environments.
 - **Everything lives in `pyproject.toml`**: no `setup.py`, `setup.cfg`, `requirements.txt` or `pytest.ini`.
