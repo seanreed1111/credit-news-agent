@@ -17,6 +17,8 @@ real lending data. Nothing here describes a real bank's exposure.
 free to try with the fake LLM analyst and the keyword baseline. The real LLM analyst needs an access
 code; ask the author for one.
 
+**Write-up:** [Credit News Agent](https://seanreed1111.github.io/projects/credit-risk-simulator/) on my site explains in plain language what the project is for and what problem it solves.
+
 ## Quick start
 
 ```bash
