@@ -136,6 +136,8 @@ class UiCommand(BaseSettings):
         default="localhost",
         description="Address to listen on. localhost keeps the dashboard on this computer.",
     )
-    headless: bool = Field(
-        default=False, description="Don't open a browser tab (for servers and tests)."
+    # Two values only, so a bool named for what true means: CREDSIM_UI_HEADLESS_IS_ON, --headless-is-on.
+    headless_is_on: bool = Field(
+        default=False,
+        description="true: don't open a browser tab (for servers and tests). false: open one.",
     )

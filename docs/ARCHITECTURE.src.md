@@ -365,7 +365,7 @@ It is not the test fake. {{src/credsim/tests/fakes.py|class FakeLlmClient}} is s
 - Scoring happens here. {{src/credsim/app.py|def _borrower_calls(}} scores a candidate the answer key does not list against `neutral`, and shows a borrower the key lists but the analyst never linked as `missing`, which is wrong. With no answer key (a pasted story) it scores nothing.
 - The public result types, {{src/credsim/app.py|class ItemResult:}} and {{src/credsim/app.py|class BorrowerCall:}}, are what both edges consume; the CLI turns them into lines in {{src/credsim/app.py|def _print_item(}}.
 
-{{src/credsim/cli.py|class Credsim(}} is a pydantic-settings `BaseSettings` with `run` and `ui` subcommands ({{src/credsim/settings.py|class UiCommand(}} holds the port, address and headless flag, with a `CREDSIM_UI_` prefix), so flags, environment and `.env` are parsed by one mechanism. Two workarounds are visible: {{src/credsim/cli.py|def _long_n_flag(}} turns `--n` into pydantic-settings' short `-n` (the field must stay `n` for `Settings(n=3)` and `CREDSIM_N`), and {{src/credsim/cli.py|def _refuse_key_flag(}} rejects `--anthropic-api-key` because a key on the command line lands in shell history.
+{{src/credsim/cli.py|class Credsim(}} is a pydantic-settings `BaseSettings` with `run` and `ui` subcommands ({{src/credsim/settings.py|class UiCommand(}} holds the port, address and `headless_is_on` switch, with a `CREDSIM_UI_` prefix), so flags, environment and `.env` are parsed by one mechanism. Two workarounds are visible: {{src/credsim/cli.py|def _long_n_flag(}} turns `--n` into pydantic-settings' short `-n` (the field must stay `n` for `Settings(n=3)` and `CREDSIM_N`), and {{src/credsim/cli.py|def _refuse_key_flag(}} rejects `--anthropic-api-key` because a key on the command line lands in shell history.
 
 ## 9. Data and state
 
@@ -415,6 +415,8 @@ The run id is `UTC-timestamp-analyst-sSEED-6hex` ({{src/credsim/app.py|def _run_
 | `demo_access_code` | none | Dashboard only: unlocks the paid analyst for one gated session. Environment or `.env` only; a `SecretStr`, refused as a flag |
 | `demo_real_item_limit` | 10 | Dashboard only: most news items one unlocked session may send to the paid model |
 | `demo_default_analyst` | `fake` | Dashboard only: the analyst a gated session starts on |
+
+A setting that can only ever have two values is a `bool` named for what `true` means, `<field>_is_<value>`, so only `true` or `false` reaches the config: `headless_is_on` (`CREDSIM_UI_HEADLESS_IS_ON`, `--headless-is-on`). A choice that can grow past two values, such as `analyst` and `demo_default_analyst` (which analyst adapter to use), stays a `Literal` of names.
 
 Only `settings.py` and `app.py` may read the environment (ruff `TID251` bans `os.environ` and `os.getenv` elsewhere, with per-file ignores in `pyproject.toml`).
 

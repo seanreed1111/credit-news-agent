@@ -177,7 +177,7 @@ open that address yourself. Stop it with **Ctrl+C** in the terminal.
 | Flag | Default | What it does |
 |---|---|---|
 | `--port 8502` | `8501` | serve on another port (or set `CREDSIM_UI_PORT`) |
-| `--headless true` | `false` | don't open a browser tab |
+| `--headless-is-on true` | `false` | don't open a browser tab |
 | `--address 0.0.0.0` | `localhost` | listen beyond this computer; leave the default for a demo |
 
 credsim passes Streamlit its own settings: usage statistics off and no first-run email prompt.
@@ -267,7 +267,7 @@ Exit codes: 0 ok, 1 some items failed, 2 a usage or configuration error.
 | Sidebar says `ANTHROPIC_API_KEY is not set` | Add it to `.env` at the root (or the environment) and refresh the page; if you set it in the environment, restart `credsim ui` from that terminal. Or use the keyword baseline or the fake model. |
 | An item shows "Assessment failed" | The model call failed (network, quota, model name). The traceback is in `logs/credsim.jsonl` on an `item_failed` line; the run carries on. Check the model name in the Settings tab. |
 | `Port 8501 is already in use` | Another Streamlit app is running. Stop it, or start with `--port 8502`. To find it: `lsof -i :8501` (bash) or `Get-NetTCPConnection -LocalPort 8501` (PowerShell). |
-| No browser opens | Open `http://localhost:8501` yourself; on a remote or WSL setup, start with `--headless true`. |
+| No browser opens | Open `http://localhost:8501` yourself; on a remote or WSL setup, start with `--headless-is-on true`. |
 | `uv` is not recognised (PowerShell) | Open a new terminal after installing uv, or add `%USERPROFILE%\.local\bin` to `PATH`. |
 | Ctrl+C doesn't stop it on Windows | Press it again, or close the terminal window. |
 | Check marks look garbled in the CLI on Windows | Use Windows Terminal; credsim already forces UTF-8 output. The dashboard is unaffected. |

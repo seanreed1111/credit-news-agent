@@ -31,7 +31,7 @@ def streamlit_args(command: UiCommand) -> list[str]:
         "--server.port",
         str(command.port),
         "--server.headless",
-        "true" if command.headless else "false",
+        "true" if command.headless_is_on else "false",
         "--server.showEmailPrompt",  # Streamlit's first-run email question would block the start
         "false",
         "--browser.gatherUsageStats",

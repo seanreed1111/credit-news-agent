@@ -341,7 +341,7 @@ COPY seed ./seed
 ENV PATH="/app/.venv/bin:$PATH" \
     CREDSIM_UI_ADDRESS=0.0.0.0 \
     CREDSIM_UI_PORT=8501 \
-    CREDSIM_UI_HEADLESS=true \
+    CREDSIM_UI_HEADLESS_IS_ON=true \
     CREDSIM_RUNS_DIR=/tmp/credsim/runs \
     CREDSIM_LOG_FILE=/tmp/credsim/logs/credsim.jsonl
 USER credsim

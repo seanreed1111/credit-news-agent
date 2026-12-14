@@ -54,6 +54,10 @@ Never commit a key, even a revoked one: history is scanned too. Add a true false
   `Settings` in `src/credsim/settings.py` (nested models, `CREDSIM_` prefix, `__` nesting). Precedence:
   CLI > kwargs > env > `.env` > `credsim.toml` > field defaults. Never read `os.environ`/`os.getenv` or a
   config file anywhere else (ruff `TID251` fails CI); secrets are `SecretStr`, from env or `.env` only.
+- **A setting with only two possible values is a `bool`** named for what `true` means, `<field>_is_<value>`
+  (env `CREDSIM_<FIELD>_IS_<VALUE>`), so only `true`/`false` reaches the config and code never compares
+  strings: `headless_is_on`, not `headless=yes|no`. A choice that can grow past two values, such as which
+  analyst adapter to use, stays a `Literal[...]` of names even while it has two.
 - **uv** owns Python, the env, `uv.lock`, dependency groups and running things. **hatchling** is the build
   backend. **hatch** only bumps the version in `src/credsim/__about__.py`; define no hatch environments.
 - **Everything lives in `pyproject.toml`**: no `setup.py`, `setup.cfg`, `requirements.txt` or `pytest.ini`.

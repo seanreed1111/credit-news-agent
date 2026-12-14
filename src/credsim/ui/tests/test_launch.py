@@ -19,6 +19,7 @@ pytestmark = pytest.mark.ui
 def workdir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     clean_environment(monkeypatch, tmp_path)
     monkeypatch.delenv("CREDSIM_UI_PORT", raising=False)
+    monkeypatch.delenv("CREDSIM_UI_HEADLESS_IS_ON", raising=False)
     return tmp_path
 
 
@@ -51,9 +52,9 @@ def test_credsim_ui_passes_its_flags_to_streamlit(
 ) -> None:
     seen: list[UiCommand] = []
     monkeypatch.setattr(launch, "launch", seen.append)
-    assert cli.main(["ui", "--port", "8600", "--headless", "true"]) == cli.EXIT_OK
+    assert cli.main(["ui", "--port", "8600", "--headless-is-on", "true"]) == cli.EXIT_OK
     (command,) = seen
-    assert (command.port, command.headless, command.address) == (
+    assert (command.port, command.headless_is_on, command.address) == (
         8600,
         True,
         "localhost",
@@ -81,3 +82,18 @@ def test_any_other_address_is_gated_like_a_public_deployment(address: str) -> No
     assert (
         pairs["--client.showErrorDetails"] == "type"
     )  # visitors see the error type only
+
+
+def test_headless_comes_from_its_boolean_environment_variable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CREDSIM_UI_HEADLESS_IS_ON", "true")
+    args = launch.streamlit_args(UiCommand())
+    pairs = dict(zip(args[2:-2:2], args[3:-2:2], strict=True))
+    assert pairs["--server.headless"] == "true"
+
+
+def test_the_old_headless_names_are_gone(capsys: pytest.CaptureFixture[str]) -> None:
+    assert "headless" not in UiCommand.model_fields
+    assert cli.main(["ui", "--headless", "true"]) == cli.EXIT_USAGE
+    capsys.readouterr()
