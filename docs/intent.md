@@ -382,7 +382,7 @@ Versions are the latest on PyPI, checked 2026-12-12. Pin them when the first cod
 | pytest | 9.2.0 | Kept | All tests |
 | ty | 1.4.0 | Kept (replaces pyright) | Every rule an error, first-party code only; checks adapters against Protocols, which is the architecture's point |
 | ruff | 0.17.7 | Kept | Already in CI |
-| git-secrets, zizmor 1.33.1 | | Kept | Already in CI |
+| gitleaks 8.30.1, zizmor 1.33.1 | | Kept | Already in CI (gitleaks replaced git-secrets) |
 | pydantic-evals | 2.81.0 | **Deferred** | Needs a frozen golden set to earn its place (§3.3) |
 | logfire | 6.2.0 | **Deferred** | Tracing matters once runs have many steps and a replay story; v0 has three nodes and JSON logs |
 | Langfuse | | **Deferred** | Alternative tracing backend, same reason |
@@ -444,7 +444,7 @@ touching ground truth, `domain/` importing only `domain/`) apply from the first 
   itself, fed `AIMessage`s whose `tool_calls` hold the `AssessmentDraft` arguments, makes the
   structured-output path work (checked against langchain-core 1.9.4).
 - **No test calls a live model.** A live run is `credsim run` by hand.
-- **CI:** the ruff, git-secrets and zizmor jobs stay as they are. Add one job with the first code:
+- **CI:** the ruff, gitleaks and zizmor jobs stay as they are. Add one job with the first code:
   `astral-sh/setup-uv` pinned by SHA, `uv sync --locked`, `uv run ty check`, `uv run pytest`, no API key,
   `permissions: contents: read`, `persist-credentials: false`, checked with `uvx zizmor@1.33.1 .`.
 

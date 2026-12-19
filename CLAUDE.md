@@ -33,8 +33,8 @@ Before you say a change is done, run ruff, ty and pytest and the import checks b
 ### CI checks on every pull request and push to main
 
 `.github/workflows/checks.yml` runs Ruff (`ruff check`, `ruff format --check`, Ruff 0.17.7, settings in
-`pyproject.toml`), git-secrets (AWS patterns plus the patterns in `scripts/git-secrets-setup.sh`, over
-the tracked files and the whole history) and zizmor 1.33.1 (audits `.github/workflows/`; any finding fails
+`pyproject.toml`), gitleaks 8.30.1 (its built-in rules plus the Mistral rules and the FAKEFAKEFAKE
+test-key allowlist in `.gitleaks.toml`, over the files and the whole history) and zizmor 1.33.1 (audits `.github/workflows/`; any finding fails
 the job). It also runs code-health (the `code-health` job, warn mode): it scores the Python files each
 push or pull request changed and reports what got worse in the job summary and on the changed lines,
 without failing the job. Read those findings for your own changes and fix what you made worse. Run the
@@ -44,15 +44,26 @@ the action is pinned to one commit of the plugin repo, moved on purpose. Check a
 with `uvx zizmor@1.33.1 .`. Keep every workflow on `pull_request`
 (never `pull_request_target`), with `permissions: contents: read`, actions pinned to a commit SHA and
 `persist-credentials: false` on checkout. To run the secrets scan locally, install
-[git-secrets](https://github.com/awslabs/git-secrets), then:
+[gitleaks](https://github.com/gitleaks/gitleaks), then:
 
 ```bash
-./scripts/git-secrets-setup.sh   # once per clone: registers the patterns
-git secrets --install            # optional: pre-commit hooks that block a secret before it's committed
-git secrets --scan && git secrets --scan-history
+gitleaks dir . --config .gitleaks.toml --redact   # the files on disk
+gitleaks git . --config .gitleaks.toml --redact   # every commit
 ```
 
-Never commit a key, even a revoked one: history is scanned too. Add a true false positive to `.gitallowed`.
+To block a secret before it is committed, add a config-defined hook (git 2.54+). It runs before the beads
+hook in `core.hooksPath`, so leave `core.hooksPath` and `.beads/hooks` alone:
+
+```bash
+git config set hook.gitleaks-staged.command 'gitleaks --config .gitleaks.toml --no-banner --redact --verbose git --pre-commit --staged'
+git config set --append hook.gitleaks-staged.event pre-commit
+git config set --append hook.gitleaks-staged.event pre-merge-commit
+```
+
+Never commit a key, even a revoked one: history is scanned too. Every fake key in a test, fixture or doc
+must contain `FAKEFAKEFAKE` (keep the provider's prefix and length), so `.gitleaks.toml` lets it through.
+For a true false positive, add a `gitleaks:allow` comment on the line, or its fingerprint to
+`.gitleaksignore`; never loosen the rules or the hook.
 
 ## Configuration and tooling (§12)
 

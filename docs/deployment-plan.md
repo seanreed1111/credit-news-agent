@@ -299,7 +299,7 @@ need to debug a failed deploy. Shipping credsim's logs somewhere lasting (Logfir
 versions of the spec, not to this demo.
 
 **Deploys.** Community Cloud redeploys on every push to `main`, so there is no deploy workflow to write.
-CI guards what reaches it: the existing `ruff`, `tests`, `architecture`, `git-secrets` and `zizmor` jobs
+CI guards what reaches it: the existing `ruff`, `tests`, `architecture`, `gitleaks` and `zizmor` jobs
 plus the new `ui-smoke`. The gate itself is covered by the `tests` job. Branch protection on `main` (an open item already) would make "CI green before
 it goes live" a rule rather than a habit; recommended, not required.
 
